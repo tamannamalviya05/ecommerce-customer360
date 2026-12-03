@@ -2,3 +2,6 @@
 fastapi>=0.115,<1.0
 uvicorn>=0.30,<1.0
 snowflake-connector-python==5.2.0
+python-dotenv==1.2.4
+mysql-connector-python==26.10.0
+Faker==40.54.0
