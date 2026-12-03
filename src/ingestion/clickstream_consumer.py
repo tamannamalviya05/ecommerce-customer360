@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from kafka import KafkaConsumer
+from kafka.errors import KafkaError, UnknownError
 from kafka.structs import OffsetAndMetadata, TopicPartition
 
 LOGGER = logging.getLogger(__name__)
@@ -17,6 +19,9 @@ LOGGER = logging.getLogger(__name__)
 DEFAULT_TOPIC = "ecommerce.clickstream"
 DEFAULT_OUTPUT_DIR = Path("data/bronze/clickstream")
 DEFAULT_GROUP_ID = "ecommerce-clickstream-bronze"
+DEFAULT_COMMIT_BATCH_SIZE = 500
+MAX_COMMIT_RETRIES = 3
+COMMIT_RETRY_DELAY = 2
 
 
 def prepare_bronze_record(
@@ -96,19 +101,71 @@ def append_bronze_record(
     return output_path
 
 
+def commit_offsets_with_retry(
+    consumer: KafkaConsumer,
+    offsets: dict[TopicPartition, OffsetAndMetadata],
+    max_retries: int = MAX_COMMIT_RETRIES,
+) -> None:
+    """Commit persisted offsets with bounded retries."""
+    if not offsets:
+        return
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            consumer.commit(offsets=offsets.copy())
+
+            LOGGER.info(
+                "Successfully committed offsets: %s",
+                offsets,
+            )
+            return
+
+        except KafkaError as exc:
+            if not (exc.retriable or isinstance(exc, UnknownError)):
+                raise
+
+            if attempt == max_retries:
+                LOGGER.error(
+                    "Offset commit failed after %s attempts",
+                    max_retries,
+                )
+                raise
+
+            delay = COMMIT_RETRY_DELAY * (2 ** (attempt - 1))
+
+            LOGGER.warning(
+                "Offset commit attempt %s/%s failed: %s. Retrying in %s seconds.",
+                attempt,
+                max_retries,
+                exc,
+                delay,
+            )
+
+            time.sleep(delay)
+
+
 def consume(
     bootstrap_servers: str = "localhost:29092",
     topic: str = DEFAULT_TOPIC,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     group_id: str = DEFAULT_GROUP_ID,
     max_messages: int | None = None,
+    commit_batch_size: int = DEFAULT_COMMIT_BATCH_SIZE,
 ) -> int:
-    """Consume clickstream messages and append them idempotently to Bronze."""
+    """Consume Kafka events with batch-based offset commits."""
+
     if max_messages is not None and max_messages < 1:
         raise ValueError("max_messages must be at least 1")
 
+    if commit_batch_size < 1:
+        raise ValueError("commit_batch_size must be at least 1")
+
     seen_event_ids = load_existing_event_ids(output_dir)
-    LOGGER.info("Loaded %s existing Bronze event IDs", len(seen_event_ids))
+
+    LOGGER.info(
+        "Loaded %s existing Bronze event IDs",
+        len(seen_event_ids),
+    )
 
     consumer = KafkaConsumer(
         topic,
@@ -120,6 +177,10 @@ def consume(
     )
 
     processed = 0
+    batch_count = 0
+
+    pending_offsets: dict[TopicPartition, OffsetAndMetadata] = {}
+
     LOGGER.info("Listening to clickstream topic: %s", topic)
 
     try:
@@ -138,26 +199,60 @@ def consume(
                 offset=message.offset,
             )
 
-            append_bronze_record(record, output_dir, seen_event_ids)
+            append_bronze_record(
+                record,
+                output_dir,
+                seen_event_ids,
+            )
 
-            # Commit only after the Bronze write or duplicate check succeeds.
-            topic_partition = TopicPartition(message.topic, message.partition)
-            consumer.commit(
-                offsets={topic_partition: OffsetAndMetadata(message.offset + 1, "", -1)}
+            topic_partition = TopicPartition(
+                message.topic,
+                message.partition,
+            )
+
+            pending_offsets[topic_partition] = OffsetAndMetadata(
+                message.offset + 1,
+                "",
+                -1,
             )
 
             processed += 1
-            LOGGER.info("Processed clickstream event: %s", record["_batch_id"])
+            batch_count += 1
+
+            if batch_count >= commit_batch_size:
+                commit_offsets_with_retry(
+                    consumer,
+                    pending_offsets,
+                )
+
+                pending_offsets.clear()
+                batch_count = 0
+
+                LOGGER.info(
+                    "Processed %s clickstream messages",
+                    processed,
+                )
 
             if max_messages is not None and processed >= max_messages:
                 break
 
     except KeyboardInterrupt:
         LOGGER.info("Clickstream consumer stopped by user.")
+
+    else:
+        commit_offsets_with_retry(
+            consumer,
+            pending_offsets,
+        )
+
     finally:
         consumer.close()
 
-    LOGGER.info("Processed %s clickstream messages", processed)
+    LOGGER.info(
+        "Processed %s clickstream messages",
+        processed,
+    )
+
     return processed
 
 
@@ -168,6 +263,11 @@ def main() -> None:
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--group-id", default=DEFAULT_GROUP_ID)
+    parser.add_argument(
+        "--commit-batch-size",
+        type=int,
+        default=DEFAULT_COMMIT_BATCH_SIZE,
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -181,6 +281,7 @@ def main() -> None:
         output_dir=args.output_dir,
         group_id=args.group_id,
         max_messages=args.max_messages,
+        commit_batch_size=args.commit_batch_size,
     )
     print(f"Processed {processed} clickstream messages.")
 

@@ -1,0 +1,243 @@
+version: 2
+
+unit_tests:
+  - name: test_vendor_catalog_quarantine_validation
+    model: q_vendor_catalog_invalid
+
+    given:
+      - input: source('bronze', 'raw_vendor_catalog')
+        format: sql
+        rows: |
+          WITH base_record AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "product_id": "P001",
+                      "product_name": "Laptop",
+                      "sku": "SKU001",
+                      "vendor_id": "V001",
+                      "brand": "Dell",
+                      "category": "Electronics",
+                      "list_price": 50000,
+                      "stock_quantity": 20,
+                      "currency": "INR",
+                      "updated_at": "2026-11-12T10:00:00+00:00"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS operation,
+                  column3::VARCHAR AS field_name,
+                  column4::VARCHAR AS field_value
+
+              FROM VALUES
+
+                  ('batch_001', 'UPDATE', 'currency', '"INR"'),
+                  ('batch_002', 'UPDATE', 'currency', '"USD"'),
+
+                  ('batch_003', 'DELETE', 'product_id', 'null'),
+                  ('batch_004', 'UPDATE', 'product_id', '""'),
+
+                  ('batch_005', 'DELETE', 'product_name', 'null'),
+                  ('batch_006', 'UPDATE', 'product_name', '"   "'),
+
+                  ('batch_007', 'DELETE', 'sku', 'null'),
+                  ('batch_008', 'UPDATE', 'sku', '""'),
+
+                  ('batch_009', 'DELETE', 'vendor_id', 'null'),
+                  ('batch_010', 'UPDATE', 'vendor_id', '""'),
+
+                  ('batch_011', 'UPDATE', 'list_price', '-500'),
+                  ('batch_012', 'DELETE', 'list_price', 'null'),
+                  ('batch_013', 'UPDATE', 'list_price', '"abc"'),
+
+                  ('batch_014', 'UPDATE', 'stock_quantity', '-10'),
+                  ('batch_015', 'DELETE', 'stock_quantity', 'null'),
+                  ('batch_016', 'UPDATE', 'stock_quantity', '"abc"'),
+
+                  ('batch_017', 'UPDATE', 'currency', '"XXX"'),
+                  ('batch_018', 'DELETE', 'currency', 'null'),
+
+                  ('batch_019', 'UPDATE', 'stock_quantity', '0'),
+                  ('batch_020', 'UPDATE', 'list_price', '0'),
+                  ('batch_021', 'UPDATE', 'currency', '"inr"'),
+                  ('batch_022', 'UPDATE', 'currency', '" INR "'),
+
+                  ('batch_023', 'UPDATE', 'list_price', '55000'),
+
+                  ('vendor_catalog_2026-11-12', 'DELETE', 'sku', 'null'),
+                  ('vendor_catalog_2026-11-17', 'DELETE', 'sku', 'null'),
+
+                  ('batch_026', 'DELETE', 'brand', 'null'),
+                  ('batch_027', 'UPDATE', 'brand', '""'),
+                  ('batch_028', 'UPDATE', 'brand', '"   "'),
+
+                  ('batch_029', 'DELETE', 'category', 'null'),
+                  ('batch_030', 'UPDATE', 'category', '""'),
+                  ('batch_031', 'UPDATE', 'category', '"   "'),
+
+                  ('batch_032', 'DELETE', 'updated_at', 'null'),
+                  ('batch_033', 'UPDATE', 'updated_at', '"invalid-date"'),
+
+                  ('batch_034', 'UPDATE', 'stock_quantity', '10.5'),
+                  ('batch_035', 'UPDATE', 'stock_quantity', '-0.001'),
+
+                  ('batch_036', 'UPDATE', 'list_price', '-0.001'),
+                  ('batch_037', 'UPDATE', 'list_price', '0.001'),
+
+                  ('batch_038', 'UPDATE', 'list_price', '10000000000000000'),
+                  ('batch_039', 'UPDATE', 'list_price', '9999999999999999.995'),
+
+                  ('batch_040', 'UPDATE', 'currency', '"EUR"'),
+                  ('batch_041', 'UPDATE', 'currency', '"GBP"'),
+                  ('batch_042', 'UPDATE', 'list_price', '0.01'),
+                  ('batch_043', 'UPDATE', 'list_price', '9999999999999999.99'),
+                  ('batch_044', 'UPDATE', 'stock_quantity', '1000000'),
+                  ('batch_045', 'UPDATE', 'currency', '"   "')
+
+          ),
+
+          generated_records AS (
+
+              SELECT
+                  CASE
+
+                      WHEN operation = 'DELETE'
+                          THEN OBJECT_DELETE(
+                              payload::OBJECT,
+                              field_name
+                          )
+
+                      ELSE OBJECT_INSERT(
+                          payload::OBJECT,
+                          field_name,
+                          PARSE_JSON(field_value),
+                          TRUE
+                      )
+
+                  END AS raw_payload,
+
+                  batch_id
+
+              FROM base_record
+              CROSS JOIN test_cases
+
+          )
+
+          SELECT
+              raw_payload::VARIANT AS RAW_PAYLOAD,
+              batch_id AS _BATCH_ID,
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+              'vendor_catalog'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM generated_records
+
+    expect:
+      rows:
+        - source_batch_id: batch_003
+          validation_rule: MISSING_PRODUCT_ID
+
+        - source_batch_id: batch_004
+          validation_rule: MISSING_PRODUCT_ID
+
+        - source_batch_id: batch_005
+          validation_rule: MISSING_PRODUCT_NAME
+
+        - source_batch_id: batch_006
+          validation_rule: MISSING_PRODUCT_NAME
+
+        - source_batch_id: batch_007
+          validation_rule: MISSING_SKU
+
+        - source_batch_id: batch_008
+          validation_rule: MISSING_SKU
+
+        - source_batch_id: batch_009
+          validation_rule: MISSING_VENDOR_ID
+
+        - source_batch_id: batch_010
+          validation_rule: MISSING_VENDOR_ID
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_STOCK_QUANTITY
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_STOCK_QUANTITY
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_STOCK_QUANTITY
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_020
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: vendor_catalog_2026-11-12
+          validation_rule: MISSING_SKU
+
+        - source_batch_id: vendor_catalog_2026-11-17
+          validation_rule: MISSING_SKU
+
+        - source_batch_id: batch_026
+          validation_rule: MISSING_BRAND
+
+        - source_batch_id: batch_027
+          validation_rule: MISSING_BRAND
+
+        - source_batch_id: batch_028
+          validation_rule: MISSING_BRAND
+
+        - source_batch_id: batch_029
+          validation_rule: MISSING_CATEGORY
+
+        - source_batch_id: batch_030
+          validation_rule: MISSING_CATEGORY
+
+        - source_batch_id: batch_031
+          validation_rule: MISSING_CATEGORY
+
+        - source_batch_id: batch_032
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_033
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_034
+          validation_rule: INVALID_STOCK_QUANTITY
+
+        - source_batch_id: batch_035
+          validation_rule: INVALID_STOCK_QUANTITY
+
+        - source_batch_id: batch_036
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: batch_037
+          validation_rule: INVALID_LIST_PRICE
+
+        - source_batch_id: batch_038
+          validation_rule: LIST_PRICE_OUT_OF_RANGE
+
+        - source_batch_id: batch_039
+          validation_rule: LIST_PRICE_OUT_OF_RANGE
+
+        - source_batch_id: batch_045
+          validation_rule: INVALID_CURRENCY

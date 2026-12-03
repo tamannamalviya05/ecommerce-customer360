@@ -29,3 +29,16 @@ sources:
 
       - name: raw_fx_rates
         identifier: RAW_FX_RATES
+
+      - name: replayed_records
+        identifier: REPLAYED_RECORDS
+
+  - name: quarantine
+    database: "{{ target.database }}"
+    schema: QUARANTINE
+    tables:
+      - name: quarantined_records
+        identifier: QUARANTINED_RECORDS
+
+      - name: quarantine_corrections
+        identifier: QUARANTINE_CORRECTIONS

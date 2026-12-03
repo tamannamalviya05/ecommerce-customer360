@@ -13,6 +13,12 @@ ENVIRONMENT_DATABASES = {
     "prod": "C360_PROD",
 }
 
+DATABASE_ROLES = {
+    "C360_DEV": "C360_DEV_ROLE",
+    "C360_TEST": "C360_TEST_ROLE",
+    "C360_PROD": "C360_PROD_ROLE",
+}
+
 SOURCES = [
     "payments",
     "ad_spend",
@@ -94,22 +100,30 @@ def bronze_ingestion():
         from datetime import date
         from pathlib import Path
 
+        from airflow.exceptions import AirflowSkipException
+
         from src.ingestion.vendor_catalog_ingestor import ingest_vendor_catalog
 
         dag_run = context["dag_run"]
         feed_date_str = (dag_run.conf or {}).get("vendor_feed_date")
 
         if not feed_date_str:
-            from airflow.exceptions import AirflowSkipException
-
             raise AirflowSkipException(
                 "Vendor Catalog ingestion skipped: vendor_feed_date was not provided."
             )
 
-        feed_date = date.fromisoformat(feed_date_str)
+        try:
+            feed_date = date.fromisoformat(feed_date_str)
+        except (ValueError, TypeError) as exc:
+            raise AirflowFailException(f"Invalid vendor feed date: {feed_date_str}") from exc
+
+        input_file = Path(f"data/vendor/feeds/vendor_catalog_{feed_date.isoformat()}.json")
+
+        if not input_file.is_file():
+            raise AirflowFailException(f"Vendor catalog feed not found: {input_file}")
 
         result = ingest_vendor_catalog(
-            input_file=Path("data/vendor/vendor_catalog.json"),
+            input_file=input_file,
             feed_date=feed_date,
         )
 
@@ -143,9 +157,14 @@ def bronze_ingestion():
     def load_snowflake_bronze(source, database):
         from src.ingestion.snowflake_bronze_loader import load_bronze
 
+        if database not in DATABASE_ROLES:
+            raise AirflowFailException(f"Unsupported database: {database}")
+
         os.environ["SNOWFLAKE_DATABASE"] = database
+        os.environ["SNOWFLAKE_ROLE"] = DATABASE_ROLES[database]
 
         print(f"Loading {source} into {database}")
+        print(f"Using role: {DATABASE_ROLES[database]}")
 
         load_bronze(source=source, dry_run=False)
 

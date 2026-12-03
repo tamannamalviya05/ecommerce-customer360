@@ -1,0 +1,208 @@
+version: 2
+
+unit_tests:
+  - name: test_ad_spend_staging_validation
+    model: stg_ad_spend
+
+    given:
+      - input: ref('int_effective_ad_spend')
+        format: sql
+        rows: |
+          WITH base AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "spend_id": "ADS001",
+                      "campaign_id": "CMP001",
+                      "campaign_name": "Summer Campaign",
+                      "channel": "google_ads",
+                      "spend_date": "2026-11-20",
+                      "spend_amount": 500,
+                      "currency": "INR",
+                      "impressions": 1000,
+                      "clicks": 50,
+                      "conversions": 10
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS spend_id,
+                  column2::VARCHAR AS field_name,
+                  column3::VARCHAR AS field_value,
+                  column4::VARCHAR AS batch_id,
+                  column5::TIMESTAMP_TZ AS ingested_at
+
+              FROM VALUES
+
+                  ('ADS001', 'currency', '"INR"', 'batch_001', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS002', 'currency', '" usd "', 'batch_002', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS003', 'channel', '" GOOGLE_ADS "', 'batch_003', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS004', 'channel', '"Facebook_Ads"', 'batch_004', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS005', 'channel', '"instagram_ads"', 'batch_005', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS006', 'channel', '"youtube_ads"', 'batch_006', '2026-11-25 10:00:00 +00:00'),
+
+                  ('ADS007', 'channel', '"unknown_ads"', 'batch_007', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS008', 'channel', '123', 'batch_008', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS009', 'campaign_id', 'true', 'batch_009', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS010', 'campaign_name', '123', 'batch_010', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS011', 'spend_date', '"20261120"', 'batch_011', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS012', 'spend_date', '"2026-02-30"', 'batch_012', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS013', 'spend_amount', '-500', 'batch_013', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS014', 'clicks', '1500', 'batch_014', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS015', 'conversions', '51', 'batch_015', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS016', 'currency', '"XXX"', 'batch_016', '2026-11-25 10:00:00 +00:00'),
+
+                  ('ADS017', 'spend_amount', '0', 'batch_017', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS018', 'spend_amount', '500.75', 'batch_018', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS019', 'currency', '"EUR"', 'batch_019', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS020', 'currency', '"GBP"', 'batch_020', '2026-11-25 10:00:00 +00:00'),
+
+                  ('ADS021', 'spend_amount', '500', 'batch_021', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS021', 'spend_amount', '750', 'batch_022', '2026-11-25 11:00:00 +00:00'),
+
+                  ('ADS022', 'spend_amount', '600', 'batch_023', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS022', 'spend_amount', '900', 'batch_024', '2026-11-25 10:00:00 +00:00'),
+
+                  ('ADS023', 'spend_amount', '500', 'batch_025', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS023', 'spend_amount', '-500', 'batch_026', '2026-11-25 11:00:00 +00:00'),
+
+                  ('ADS024', 'spend_id', '123', 'batch_027', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS025', 'spend_id', '""', 'batch_028', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS026', 'spend_amount', '-0.0000000000001', 'batch_029', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS027', 'clicks', '50.0000000000001', 'batch_030', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS028', 'impressions', '1000.0000000000001', 'batch_031', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS029', 'conversions', '10.0000000000001', 'batch_032', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS030', 'spend_amount', '"9999999999999999.9949999999999"', 'batch_033', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS031', 'spend_amount', '"9999999999999999.995"', 'batch_034', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS032', 'spend_amount', '500.755', 'batch_035', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS033', 'spend_amount', '"-1e-40"', 'batch_036', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS034', 'clicks', '"5e1"', 'batch_037', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS035', 'spend_amount', '"-0.000"', 'batch_038', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS036', 'impressions', '"100000000000000000000000000"', 'batch_039', '2026-11-25 10:00:00 +00:00'),
+                  ('ADS037', 'impressions', '"99999999999999999999999999"', 'batch_040', '2026-11-25 10:00:00 +00:00')
+
+          ),
+
+          generated AS (
+
+              SELECT
+
+                  OBJECT_INSERT(
+                      OBJECT_INSERT(
+                          payload::OBJECT,
+                          'spend_id',
+                          TO_VARIANT(spend_id),
+                          TRUE
+                      ),
+                      field_name,
+                      PARSE_JSON(field_value),
+                      TRUE
+                  ) AS raw_payload,
+
+                  batch_id,
+                  ingested_at
+
+              FROM base
+              CROSS JOIN test_cases
+
+          )
+
+          SELECT
+              raw_payload::VARIANT AS RAW_PAYLOAD,
+              batch_id::VARCHAR AS _BATCH_ID,
+              ingested_at AS _INGESTED_AT,
+              'ad_spend_api'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM generated
+
+    expect:
+      rows:
+
+        - spend_id: ADS001
+          channel: google_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS002
+          channel: google_ads
+          currency: USD
+          spend_amount: 500
+
+        - spend_id: ADS003
+          channel: google_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS004
+          channel: facebook_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS005
+          channel: instagram_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS006
+          channel: youtube_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS017
+          channel: google_ads
+          currency: INR
+          spend_amount: 0
+
+        - spend_id: ADS018
+          channel: google_ads
+          currency: INR
+          spend_amount: 500.75
+
+        - spend_id: ADS019
+          channel: google_ads
+          currency: EUR
+          spend_amount: 500
+
+        - spend_id: ADS020
+          channel: google_ads
+          currency: GBP
+          spend_amount: 500
+
+        - spend_id: ADS021
+          channel: google_ads
+          currency: INR
+          spend_amount: 750
+
+        - spend_id: ADS022
+          channel: google_ads
+          currency: INR
+          spend_amount: 900
+
+        - spend_id: ADS030
+          channel: google_ads
+          currency: INR
+          spend_amount: "9999999999999999.99"
+
+        - spend_id: ADS032
+          channel: google_ads
+          currency: INR
+          spend_amount: 500.76
+
+        - spend_id: ADS034
+          channel: google_ads
+          currency: INR
+          spend_amount: 500
+
+        - spend_id: ADS035
+          channel: google_ads
+          currency: INR
+          spend_amount: 0
+
+        - spend_id: ADS037
+          channel: google_ads
+          currency: INR
+          spend_amount: 500

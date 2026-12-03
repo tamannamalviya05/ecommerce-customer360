@@ -1,0 +1,679 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_customer_cdc_conflict_detection
+    model: int_customer_cdc_conflicts
+
+    given:
+      - input: source('bronze', 'raw_cdc_customers')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS _BATCH_ID,
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+              'mysql_debezium'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM VALUES
+
+              ('{"payload":{"op":"c","after":{"customer_id":1}}}',
+               'ecommerce.ecommerce.customers-0-1'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":1}}}',
+               'ecommerce.ecommerce.customers-0-1'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":2,"first_name":"John"}}}',
+               'ecommerce.ecommerce.customers-0-2'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":2,"first_name":"David"}}}',
+               'ecommerce.ecommerce.customers-0-2'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":3}}}',
+               'ecommerce.ecommerce.customers-0-3'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":3}}}',
+               'ecommerce.ecommerce.customers-0-4')
+
+    expect:
+      rows:
+        - cdc_event_id: ecommerce.ecommerce.customers-0-2
+          distinct_payload_count: 2
+
+
+  - name: test_customer_cdc_history_preservation
+    model: int_customer_cdc_history
+
+    given:
+      - input: ref('int_effective_customers')
+        format: sql
+        rows: |
+          WITH events AS (
+
+              SELECT
+                  column1::NUMBER AS customer_id,
+                  column2::VARCHAR AS cdc_operation,
+                  column3::VARCHAR AS first_name,
+                  column4::NUMBER AS kafka_offset
+
+              FROM VALUES
+                  (1, 'c', 'John', 1),
+                  (1, 'c', 'John', 1),
+                  (1, 'u', 'Jonathan', 2),
+                  (1, 'd', 'Jonathan', 3),
+                  (2, 'r', 'Jane', 4),
+                  (3, 'c', '', 5),
+                  (4, 'c', 'David', 6),
+                  (4, 'c', 'Daniel', 6)
+
+          ),
+
+          customer_records AS (
+
+              SELECT
+                  *,
+                  OBJECT_CONSTRUCT(
+                      'customer_id', customer_id,
+                      'first_name', first_name,
+                      'last_name', 'Smith',
+                      'email', 'customer@example.com',
+                      'city', 'Ahmedabad',
+                      'country', 'India',
+                      'created_at', '2026-11-01T10:00:00+00:00',
+                      'updated_at', '2026-11-02T10:00:00+00:00'
+                  ) AS customer_data
+
+              FROM events
+
+          )
+
+          SELECT
+              OBJECT_CONSTRUCT_KEEP_NULL(
+                  'payload',
+                  OBJECT_CONSTRUCT_KEEP_NULL(
+                      'op', cdc_operation,
+                      'before',
+                          IFF(
+                              cdc_operation = 'd',
+                              customer_data,
+                              NULL
+                          ),
+                      'after',
+                          IFF(
+                              cdc_operation = 'd',
+                              NULL,
+                              customer_data
+                          )
+                  )
+              )::VARIANT AS RAW_PAYLOAD,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || kafka_offset::VARCHAR AS _BATCH_ID,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'mysql_debezium'::VARCHAR AS _SOURCE_SYSTEM,
+
+              NULL::VARCHAR AS _REPLAY_BATCH_ID
+
+          FROM customer_records
+
+      - input: ref('int_customer_cdc_conflicts')
+        rows:
+          - cdc_event_id: ecommerce.ecommerce.customers-0-6
+            distinct_payload_count: 2
+
+    expect:
+      rows:
+
+        - customer_id: 1
+          first_name: John
+          cdc_operation: c
+          is_deleted: false
+          kafka_offset: 1
+          is_replayed: false
+
+        - customer_id: 1
+          first_name: Jonathan
+          cdc_operation: u
+          is_deleted: false
+          kafka_offset: 2
+          is_replayed: false
+
+        - customer_id: 1
+          first_name: Jonathan
+          cdc_operation: d
+          is_deleted: true
+          kafka_offset: 3
+          is_replayed: false
+
+        - customer_id: 2
+          first_name: Jane
+          cdc_operation: r
+          is_deleted: false
+          kafka_offset: 4
+          is_replayed: false
+
+
+  - name: test_customer_cdc_invalid_latest_event_blocking
+    model: int_customer_cdc_blocked
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        format: sql
+        rows: |
+          SELECT
+              column1::NUMBER AS customer_id,
+              column2::NUMBER AS kafka_partition,
+              column3::NUMBER AS kafka_offset,
+
+              'ecommerce.ecommerce.customers-'
+                  || column2::VARCHAR
+                  || '-'
+                  || column3::VARCHAR AS cdc_event_id,
+
+              FALSE::BOOLEAN AS is_replayed,
+
+              NULL::VARCHAR AS replay_batch_id
+
+          FROM VALUES
+              (1, 0, 10),
+              (2, 0, 20),
+              (3, 0, 30),
+              (4, 0, 40),
+              (5, 0, 50),
+              (6, 0, 60),
+              (7, 0, 70),
+              (8, 0, 80),
+              (10, 0, 100),
+              (10, 0, 105),
+              (11, 0, 110)
+
+      - input: ref('q_customers_invalid')
+        format: sql
+        rows: |
+          SELECT
+              column1::VARCHAR AS source_record_id,
+              column2::VARCHAR AS source_batch_id,
+              column3::VARCHAR AS validation_rule
+
+          FROM VALUES
+
+              ('1',
+               'ecommerce.ecommerce.customers-0-11',
+               'INVALID_EMAIL'),
+
+              ('2',
+               'ecommerce.ecommerce.customers-0-19',
+               'INVALID_EMAIL'),
+
+              ('3',
+               'ecommerce.ecommerce.customers-0-30',
+               'CONFLICTING_CDC_EVENT_ID'),
+
+              ('4',
+               'ecommerce.ecommerce.customers-1-41',
+               'INVALID_EMAIL'),
+
+              ('5',
+               'invalid_batch_id',
+               'INVALID_EMAIL'),
+
+              ('6',
+               'ecommerce.ecommerce.customers-0-61',
+               'INVALID_UPDATED_AT'),
+
+              ('6',
+               'ecommerce.ecommerce.customers-0-62',
+               'MISSING_CUSTOMER_NAME'),
+
+              ('8',
+               'ecommerce.ecommerce.customers-0-79',
+               'INVALID_CREATED_AT'),
+
+              ('9',
+               'ecommerce.ecommerce.customers-0-90',
+               'INVALID_EMAIL'),
+
+              ('10',
+               'ecommerce.ecommerce.customers-0-103',
+               'INVALID_EMAIL'),
+
+              (NULL,
+               'ecommerce.ecommerce.customers-0-120',
+               'INVALID_CUSTOMER_ID'),
+
+              ('-1',
+               'ecommerce.ecommerce.customers-0-121',
+               'INVALID_CUSTOMER_ID'),
+
+              ('11.5',
+               'ecommerce.ecommerce.customers-0-122',
+               'INVALID_CUSTOMER_ID')
+
+    expect:
+      rows:
+        - customer_id: 1
+        - customer_id: 3
+        - customer_id: 4
+        - customer_id: 5
+        - customer_id: 6
+        - customer_id: 9
+
+
+  - name: test_customer_cdc_replay_unblocking
+    model: int_customer_cdc_blocked
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        format: sql
+        rows: |
+          SELECT
+              column1::NUMBER AS customer_id,
+              column2::NUMBER AS kafka_partition,
+              column3::NUMBER AS kafka_offset,
+              column4::BOOLEAN AS is_replayed,
+              column5::VARCHAR AS replay_batch_id,
+
+              'ecommerce.ecommerce.customers-'
+                  || column2::VARCHAR
+                  || '-'
+                  || column3::VARCHAR AS cdc_event_id
+
+          FROM VALUES
+              (1, 0, 10, FALSE, NULL),
+              (1, 0, 11, TRUE, 'replay_001'),
+
+              (2, 0, 20, FALSE, NULL),
+
+              (3, 0, 30, FALSE, NULL),
+              (3, 0, 31, TRUE, 'replay_003'),
+
+              (4, 0, 40, FALSE, NULL),
+              (4, 0, 41, TRUE, NULL),
+
+              (5, 0, 50, FALSE, NULL),
+              (5, 0, 51, TRUE, 'replay_005'),
+
+              (6, 0, 60, FALSE, NULL),
+              (6, 0, 61, TRUE, 'replay_006'),
+              (6, 0, 62, FALSE, NULL),
+
+              (7, 0, 70, FALSE, NULL),
+
+              (8, 0, 80, TRUE, 'replay_008'),
+
+              (9, 0, 90, FALSE, NULL)
+
+      - input: ref('q_customers_invalid')
+        format: sql
+        rows: |
+          SELECT
+              column1::VARCHAR AS source_record_id,
+              column2::VARCHAR AS source_batch_id,
+              column3::VARCHAR AS validation_rule
+
+          FROM VALUES
+              ('1',
+               'ecommerce.ecommerce.customers-0-11',
+               'INVALID_EMAIL'),
+
+              ('2',
+               'ecommerce.ecommerce.customers-0-21',
+               'INVALID_EMAIL'),
+
+              ('3',
+               'ecommerce.ecommerce.customers-0-31',
+               'INVALID_EMAIL'),
+
+              ('3',
+               'ecommerce.ecommerce.customers-0-32',
+               'MISSING_CUSTOMER_NAME'),
+
+              ('4',
+               'ecommerce.ecommerce.customers-0-41',
+               'INVALID_EMAIL'),
+
+              ('5',
+               'ecommerce.ecommerce.customers-0-51',
+               'CONFLICTING_CDC_EVENT_ID'),
+
+              ('6',
+               'ecommerce.ecommerce.customers-0-61',
+               'INVALID_EMAIL'),
+
+              ('8',
+               'ecommerce.ecommerce.customers-0-80',
+               'INVALID_CREATED_AT'),
+
+              ('9',
+               'ecommerce.ecommerce.customers-0-91',
+               'INVALID_UPDATED_AT')
+
+    expect:
+      rows:
+        - customer_id: 2
+        - customer_id: 3
+        - customer_id: 4
+        - customer_id: 5
+        - customer_id: 9
+
+
+  - name: test_customer_cdc_effective_replay
+    model: int_effective_customers
+
+    given:
+      - input: source('bronze', 'raw_cdc_customers')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS _BATCH_ID,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'mysql_debezium'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM VALUES
+
+              ('{"payload":{"op":"c","after":{"customer_id":1,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-10'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":2,"email":"customer2@example.com"}}}',
+               'ecommerce.ecommerce.customers-0-20'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":3,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-30'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":4,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-40'),
+
+              ('{"payload":{"op":"d","before":{"customer_id":5}}}',
+               'ecommerce.ecommerce.customers-0-50'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":6,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-60'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":6,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-60'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":7,"email":"invalid"}}}',
+               'ecommerce.ecommerce.customers-0-70')
+
+      - input: source('bronze', 'replayed_records')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS SOURCE_RECORD_ID,
+              column3::VARCHAR AS SOURCE_BATCH_ID,
+              column4::VARCHAR AS _BATCH_ID,
+              column5::VARCHAR AS REPLAY_ID,
+              column6::TIMESTAMP_TZ AS _INGESTED_AT,
+
+              'RAW_CDC_CUSTOMERS'::VARCHAR
+                  AS SOURCE_TABLE,
+
+              'quarantine_replay'::VARCHAR
+                  AS _SOURCE_SYSTEM
+
+          FROM VALUES
+
+              ('{"payload":{"op":"c","after":{"customer_id":1,"email":"customer1@example.com"}}}',
+               '1',
+               'ecommerce.ecommerce.customers-0-10',
+               'replay_001',
+               'replay_id_001',
+               '2026-11-27T11:00:00+00:00'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":33,"email":"customer3@example.com"}}}',
+               '3',
+               'ecommerce.ecommerce.customers-0-30',
+               'replay_003',
+               'replay_id_003',
+               '2026-11-27T11:00:00+00:00'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":4,"email":"customer4@example.com"}}}',
+               '4',
+               'ecommerce.ecommerce.customers-0-40',
+               'replay_004',
+               'replay_id_004',
+               '2026-11-27T11:00:00+00:00'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":6,"email":"customer6@example.com"}}}',
+               '6',
+               'ecommerce.ecommerce.customers-0-60',
+               'replay_006',
+               'replay_id_006',
+               '2026-11-27T11:00:00+00:00'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":7,"email":"old@example.com"}}}',
+               '7',
+               'ecommerce.ecommerce.customers-0-70',
+               'replay_007_old',
+               'replay_id_007_old',
+               '2026-11-27T11:00:00+00:00'),
+
+              ('{"payload":{"op":"u","after":{"customer_id":7,"email":"latest@example.com"}}}',
+               '7',
+               'ecommerce.ecommerce.customers-0-70',
+               'replay_007_latest',
+               'replay_id_007_latest',
+               '2026-11-27T12:00:00+00:00'),
+
+              ('{"payload":{"op":"c","after":{"customer_id":99,"email":"customer99@example.com"}}}',
+               '99',
+               'ecommerce.ecommerce.customers-0-990',
+               'replay_099',
+               'replay_id_099',
+               '2026-11-27T11:00:00+00:00')
+
+    expect:
+      rows:
+
+        - _batch_id: ecommerce.ecommerce.customers-0-10
+          _replay_batch_id: replay_001
+          _source_system: quarantine_replay
+
+        - _batch_id: ecommerce.ecommerce.customers-0-20
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-30
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-40
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-50
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-60
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-60
+          _replay_batch_id: null
+          _source_system: mysql_debezium
+
+        - _batch_id: ecommerce.ecommerce.customers-0-70
+          _replay_batch_id: replay_007_latest
+          _source_system: quarantine_replay
+
+
+  - name: test_customer_cdc_replayed_history
+    model: int_customer_cdc_history
+
+    given:
+      - input: ref('int_effective_customers')
+        format: sql
+        rows: |
+          WITH events AS (
+
+              SELECT
+                  column1::NUMBER AS customer_id,
+                  column2::VARCHAR AS cdc_operation,
+                  column3::VARCHAR AS first_name,
+                  column4::VARCHAR AS email,
+                  column5::NUMBER AS kafka_offset,
+                  column6::VARCHAR AS replay_batch_id
+
+              FROM VALUES
+
+                  (1, 'c', 'John',
+                   'john@example.com', 10, NULL),
+
+                  (1, 'u', 'Jonathan',
+                   'jonathan@example.com', 11, 'replay_001'),
+
+                  (1, 'u', 'Jonathan',
+                   'jonathan@example.com', 12, NULL),
+
+                  (2, 'c', 'Jane',
+                   'jane@example.com', 20, 'replay_002'),
+
+                  (2, 'd', 'Jane',
+                   'jane@example.com', 21, NULL),
+
+                  (3, 'c', 'David',
+                   'invalid_email', 30, 'replay_003'),
+
+                  (4, 'c', 'Emma',
+                   'emma@example.com', 40, 'replay_004'),
+
+                  (5, 'r', 'Alice',
+                   'alice@example.com', 50, NULL)
+
+          ),
+
+          customer_records AS (
+
+              SELECT
+                  *,
+                  OBJECT_CONSTRUCT(
+                      'customer_id', customer_id,
+                      'first_name', first_name,
+                      'last_name', 'Smith',
+                      'email', email,
+                      'city', 'Ahmedabad',
+                      'country', 'India',
+                      'created_at',
+                          '2026-11-01T10:00:00+00:00',
+                      'updated_at',
+                          '2026-11-02T10:00:00+00:00'
+                  ) AS customer_data
+
+              FROM events
+
+          )
+
+          SELECT
+              OBJECT_CONSTRUCT_KEEP_NULL(
+                  'payload',
+                  OBJECT_CONSTRUCT_KEEP_NULL(
+                      'op', cdc_operation,
+                      'before',
+                          IFF(
+                              cdc_operation = 'd',
+                              customer_data,
+                              NULL
+                          ),
+                      'after',
+                          IFF(
+                              cdc_operation = 'd',
+                              NULL,
+                              customer_data
+                          )
+                  )
+              )::VARIANT AS RAW_PAYLOAD,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || kafka_offset::VARCHAR AS _BATCH_ID,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              IFF(
+                  replay_batch_id IS NULL,
+                  'mysql_debezium',
+                  'quarantine_replay'
+              )::VARCHAR AS _SOURCE_SYSTEM,
+
+              replay_batch_id AS _REPLAY_BATCH_ID
+
+          FROM customer_records
+
+      - input: ref('int_customer_cdc_conflicts')
+        rows:
+          - cdc_event_id: ecommerce.ecommerce.customers-0-40
+            distinct_payload_count: 2
+
+    expect:
+      rows:
+
+        - customer_id: 1
+          first_name: John
+          email: john@example.com
+          cdc_operation: c
+          cdc_event_id: ecommerce.ecommerce.customers-0-10
+          kafka_offset: 10
+          is_deleted: false
+          is_replayed: false
+          replay_batch_id: null
+
+        - customer_id: 1
+          first_name: Jonathan
+          email: jonathan@example.com
+          cdc_operation: u
+          cdc_event_id: ecommerce.ecommerce.customers-0-11
+          kafka_offset: 11
+          is_deleted: false
+          is_replayed: true
+          replay_batch_id: replay_001
+
+        - customer_id: 1
+          first_name: Jonathan
+          email: jonathan@example.com
+          cdc_operation: u
+          cdc_event_id: ecommerce.ecommerce.customers-0-12
+          kafka_offset: 12
+          is_deleted: false
+          is_replayed: false
+          replay_batch_id: null
+
+        - customer_id: 2
+          first_name: Jane
+          email: jane@example.com
+          cdc_operation: c
+          cdc_event_id: ecommerce.ecommerce.customers-0-20
+          kafka_offset: 20
+          is_deleted: false
+          is_replayed: true
+          replay_batch_id: replay_002
+
+        - customer_id: 2
+          first_name: Jane
+          email: jane@example.com
+          cdc_operation: d
+          cdc_event_id: ecommerce.ecommerce.customers-0-21
+          kafka_offset: 21
+          is_deleted: true
+          is_replayed: false
+          replay_batch_id: null
+
+        - customer_id: 5
+          first_name: Alice
+          email: alice@example.com
+          cdc_operation: r
+          cdc_event_id: ecommerce.ecommerce.customers-0-50
+          kafka_offset: 50
+          is_deleted: false
+          is_replayed: false
+          replay_batch_id: null

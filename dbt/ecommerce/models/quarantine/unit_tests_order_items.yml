@@ -1,0 +1,363 @@
+version: 2
+
+unit_tests:
+  - name: test_order_items_quarantine_validation
+    model: q_order_items_invalid
+
+    given:
+      - input: source('bronze', 'raw_cdc_order_items')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS _BATCH_ID,
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+              'mysql_cdc'::VARCHAR AS _SOURCE_SYSTEM
+          FROM VALUES
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":1,"order_id":101,"product_id":201,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_001'
+              ),
+              (
+                  '{"payload":{"op":"u","after":{"order_item_id":2,"order_id":102,"product_id":202,"quantity":3,"unit_price":750,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":2250,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_002'
+              ),
+              (
+                  '{"payload":{"op":"r","after":{"order_item_id":3,"order_id":103,"product_id":203,"quantity":1,"unit_price":1000,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_003'
+              ),
+              (
+                  '{"payload":{"op":"d","before":{"order_item_id":4}}}',
+                  'batch_004'
+              ),
+              (
+                  '{"payload":{"op":"x","after":{"order_item_id":5}}}',
+                  'batch_005'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":106,"product_id":206,"quantity":2,"unit_price":500}}}',
+                  'batch_006'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":-7}}}',
+                  'batch_007'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":"abc"}}}',
+                  'batch_008'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":9,"product_id":209,"quantity":2,"unit_price":500}}}',
+                  'batch_009'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":10,"order_id":-110,"product_id":210,"quantity":2,"unit_price":500}}}',
+                  'batch_010'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":11,"order_id":111,"quantity":2,"unit_price":500}}}',
+                  'batch_011'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":12,"order_id":112,"product_id":-212,"quantity":2,"unit_price":500}}}',
+                  'batch_012'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":13,"order_id":113,"product_id":213,"quantity":0,"unit_price":500}}}',
+                  'batch_013'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":14,"order_id":114,"product_id":214,"quantity":-2,"unit_price":500}}}',
+                  'batch_014'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":15,"order_id":115,"product_id":215,"quantity":"abc","unit_price":500}}}',
+                  'batch_015'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":16,"order_id":116,"product_id":216,"quantity":2,"unit_price":-500}}}',
+                  'batch_016'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":17,"order_id":117,"product_id":217,"quantity":2,"unit_price":"abc"}}}',
+                  'batch_017'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":18,"order_id":118,"product_id":218,"quantity":2}}}',
+                  'batch_018'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":19,"order_id":119,"product_id":219,"quantity":2,"unit_price":0,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":0,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_019'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":20,"order_id":120,"product_id":220,"unit_price":500}}}',
+                  'batch_020'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":21,"order_id":121,"product_id":221,"quantity":2,"unit_price":500,"discount_amount":-10}}}',
+                  'batch_021'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":22,"order_id":122,"product_id":222,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":-10}}}',
+                  'batch_022'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":23,"order_id":123,"product_id":223,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":-10}}}',
+                  'batch_023'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":24,"order_id":124,"product_id":224,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":-100}}}',
+                  'batch_024'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":25,"order_id":125,"product_id":225,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000}}}',
+                  'batch_025'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":26,"order_id":126,"product_id":226,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"invalid"}}}',
+                  'batch_026'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":27,"order_id":127,"product_id":227,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T10:00:00+00:00","updated_at":"2026-11-25T09:00:00+00:00"}}}',
+                  'batch_027'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":28.5}}}',
+                  'batch_028'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":29,"order_id":129.5}}}',
+                  'batch_029'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":30,"order_id":130,"product_id":230.5}}}',
+                  'batch_030'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":31,"order_id":131,"product_id":231,"quantity":1.5,"unit_price":500}}}',
+                  'batch_031'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":32,"order_id":132,"product_id":232,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_032'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":33,"order_id":999999,"product_id":233,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_033'
+              ),
+              (
+                  '{"payload":{"op":"u","after":{"order_item_id":34,"order_id":999999,"product_id":234,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_034'
+              ),
+              (
+                  '{"payload":{"op":"r","after":{"order_item_id":35,"order_id":999999,"product_id":235,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_035'
+              ),
+              (
+                  '{"payload":{"op":"d","before":{"order_item_id":36,"order_id":999999}}}',
+                  'batch_036'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":37,"order_id":999999,"product_id":237,"quantity":0,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_037'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":38,"order_id":101,"product_id":238,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                   'batch_038'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":39,"order_id":101,"product_id":999999,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_039'
+              ),
+              (
+                  '{"payload":{"op":"u","after":{"order_item_id":40,"order_id":101,"product_id":999999,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_040'
+              ),
+              (
+                  '{"payload":{"op":"r","after":{"order_item_id":41,"order_id":101,"product_id":999999,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_041'
+              ),
+              (
+                  '{"payload":{"op":"d","before":{"order_item_id":42,"order_id":101,"product_id":999999}}}',
+                  'batch_042'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":43,"order_id":101,"product_id":999999,"quantity":0,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_043'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_item_id":44,"order_id":999999,"product_id":999999,"quantity":2,"unit_price":500,"discount_amount":0,"tax_amount":0,"shipping_amount":0,"line_total":1000,"created_at":"2026-11-25T09:00:00+00:00","updated_at":"2026-11-25T10:00:00+00:00"}}}',
+                  'batch_044'
+              )
+
+      - input: ref('int_order_item_cdc_conflicts')
+        rows:
+          - cdc_event_id: batch_032
+
+      - input: ref('int_known_orders')
+        rows:
+          - order_id: 101
+          - order_id: 102
+          - order_id: 103
+          - order_id: 106
+          - order_id: 111
+          - order_id: 112
+          - order_id: 113
+          - order_id: 114
+          - order_id: 115
+          - order_id: 116
+          - order_id: 117
+          - order_id: 118
+          - order_id: 119
+          - order_id: 120
+          - order_id: 121
+          - order_id: 122
+          - order_id: 123
+          - order_id: 124
+          - order_id: 125
+          - order_id: 126
+          - order_id: 127
+          - order_id: 130
+          - order_id: 131
+          - order_id: 132
+      - input: ref('int_known_products')
+        rows:
+          - product_id: 201
+          - product_id: 202
+          - product_id: 203
+          - product_id: 206
+          - product_id: 209
+          - product_id: 210
+          - product_id: 213
+          - product_id: 214
+          - product_id: 215
+          - product_id: 216
+          - product_id: 217
+          - product_id: 218
+          - product_id: 219
+          - product_id: 220
+          - product_id: 221
+          - product_id: 222
+          - product_id: 223
+          - product_id: 224
+          - product_id: 225
+          - product_id: 226
+          - product_id: 227
+          - product_id: 231
+          - product_id: 232
+          - product_id: 233
+          - product_id: 234
+          - product_id: 235
+          - product_id: 237
+          - product_id: 238
+    expect:
+      rows:
+        - source_batch_id: batch_005
+          validation_rule: INVALID_CDC_OPERATION
+
+        - source_batch_id: batch_006
+          validation_rule: INVALID_ORDER_ITEM_ID
+
+        - source_batch_id: batch_007
+          validation_rule: INVALID_ORDER_ITEM_ID
+
+        - source_batch_id: batch_008
+          validation_rule: INVALID_ORDER_ITEM_ID
+
+        - source_batch_id: batch_009
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_010
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_UNIT_PRICE
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_UNIT_PRICE
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_UNIT_PRICE
+
+        - source_batch_id: batch_020
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_021
+          validation_rule: INVALID_DISCOUNT_AMOUNT
+
+        - source_batch_id: batch_022
+          validation_rule: INVALID_TAX_AMOUNT
+
+        - source_batch_id: batch_023
+          validation_rule: INVALID_SHIPPING_AMOUNT
+
+        - source_batch_id: batch_024
+          validation_rule: INVALID_LINE_TOTAL
+
+        - source_batch_id: batch_025
+          validation_rule: INVALID_CREATED_AT
+
+        - source_batch_id: batch_026
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_027
+          validation_rule: INVALID_TIMESTAMP_SEQUENCE
+
+        - source_batch_id: batch_028
+          validation_rule: INVALID_ORDER_ITEM_ID
+
+        - source_batch_id: batch_029
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_030
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_031
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_032
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_batch_id: batch_033
+          validation_rule: ORDER_NOT_FOUND
+
+        - source_batch_id: batch_034
+          validation_rule: ORDER_NOT_FOUND
+
+        - source_batch_id: batch_035
+          validation_rule: ORDER_NOT_FOUND
+
+        - source_batch_id: batch_037
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_039
+          validation_rule: PRODUCT_NOT_FOUND
+
+        - source_batch_id: batch_040
+          validation_rule: PRODUCT_NOT_FOUND
+
+        - source_batch_id: batch_041
+          validation_rule: PRODUCT_NOT_FOUND
+
+        - source_batch_id: batch_043
+          validation_rule: INVALID_QUANTITY
+
+        - source_batch_id: batch_044
+          validation_rule: ORDER_NOT_FOUND

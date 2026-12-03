@@ -1,7 +1,11 @@
+"""Mock payment API using shared MySQL reference data."""
+
 import random
 from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException, Query
+
+from src.common.reference_data import load_reference_data
 
 app = FastAPI(
     title="E-commerce Payment API",
@@ -11,28 +15,70 @@ app = FastAPI(
 
 
 def generate_payments(
-    count: int = 5000, seed: int = 42, base_time: datetime | None = None
+    count: int = 5000,
+    seed: int = 42,
+    base_time: datetime | None = None,
+    orders: list[dict] | None = None,
 ) -> list[dict]:
-    """Generate deterministic mock payment records with 2% invalid records."""
+    """Generate payments using valid order and customer relationships."""
+    if count < 1:
+        raise ValueError("count must be at least 1")
+
+    if orders is None:
+        orders = load_reference_data("orders")
+
+    if not orders:
+        raise ValueError("Order reference data cannot be empty")
+
     rng = random.Random(seed)
     payments = []
-    payment_methods = ["credit_card", "debit_card", "upi", "net_banking", "wallet"]
-    payment_statuses = ["SUCCESS", "FAILED", "PENDING", "REFUNDED"]
+
+    payment_methods = [
+        "credit_card",
+        "debit_card",
+        "upi",
+        "net_banking",
+        "wallet",
+    ]
+
+    payment_statuses = [
+        "SUCCESS",
+        "FAILED",
+        "PENDING",
+        "REFUNDED",
+    ]
 
     base_time = base_time or datetime.now(timezone.utc)
 
+    if base_time.tzinfo is None:
+        base_time = base_time.replace(tzinfo=timezone.utc)
+
     for i in range(1, count + 1):
+        order = rng.choice(orders)
+
+        order_time = datetime.fromisoformat(order["created_at"])
+
+        if order_time.tzinfo is None:
+            order_time = order_time.replace(tzinfo=timezone.utc)
+
+        if order_time > base_time:
+            raise ValueError("Order creation time is after base_time")
+
+        available_minutes = int((base_time - order_time).total_seconds() // 60)
+
+        transaction_time = order_time + timedelta(
+            minutes=rng.randint(0, min(1440, available_minutes))
+        )
+
         payment = {
             "payment_id": f"PAY{i:06d}",
-            "order_id": f"ORD{i:06d}",
-            "customer_id": rng.randint(1, 5000),
+            "order_id": str(order["order_id"]),
+            "customer_id": int(order["customer_id"]),
             "payment_method": rng.choice(payment_methods),
             "payment_status": rng.choice(payment_statuses),
-            "amount": round(rng.uniform(100, 15000), 2),
+            "amount": round(float(order["total_amount"]), 2),
             "currency": "INR",
-            "transaction_timestamp": (
-                base_time - timedelta(minutes=rng.randint(0, 525600))
-            ).isoformat(),
+            "transaction_timestamp": transaction_time.isoformat(),
         }
 
         # Inject invalid records at a reproducible 2% rate.
@@ -51,7 +97,17 @@ def generate_payments(
     return payments
 
 
-PAYMENTS = generate_payments()
+PAYMENTS = None
+
+
+def get_payment_data():
+    """Load payment data only when required."""
+    global PAYMENTS
+
+    if PAYMENTS is None:
+        PAYMENTS = generate_payments()
+
+    return PAYMENTS
 
 
 @app.get("/health")
@@ -65,18 +121,20 @@ def get_payments(
     offset: int = Query(default=0, ge=0),
 ):
     """Return paginated payment transactions."""
+    payments = get_payment_data()
+
     return {
-        "data": PAYMENTS[offset : offset + limit],
+        "data": payments[offset : offset + limit],
         "limit": limit,
         "offset": offset,
-        "total": len(PAYMENTS),
+        "total": len(payments),
     }
 
 
 @app.get("/payments/{payment_id}")
 def get_payment(payment_id: str):
     """Return one payment by its identifier."""
-    for payment in PAYMENTS:
+    for payment in get_payment_data():
         if payment["payment_id"] == payment_id:
             return payment
 

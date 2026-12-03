@@ -1,0 +1,257 @@
+
+version: 2
+
+unit_tests:
+  - name: test_clickstream_staging_validation
+    model: stg_clickstream
+
+    given:
+      - input: ref('int_effective_clickstream')
+        format: sql
+        rows: |
+          WITH base_payload AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "event_id": "EV001",
+                      "session_id": "S001",
+                      "customer_id": 1000001,
+                      "product_id": 1000001,
+                      "event_type": "product_view",
+                      "event_timestamp": "2026-11-25T09:00:00Z",
+                      "page_url": "/products/1000001",
+                      "device_type": "desktop",
+                      "referrer": "direct"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS event_id,
+                  column3::VARCHAR AS field_name,
+                  column4::VARCHAR AS field_value
+
+              FROM VALUES
+
+                  ('batch_001', 'EV001', 'customer_id', '1000001'),
+                  ('batch_002', 'EV002', 'customer_id', '1000002'),
+                  ('batch_003', 'EV003', 'customer_id', '999999999'),
+                  ('batch_004', 'EV004', 'customer_id', 'null'),
+                  ('batch_005', 'EV005', 'customer_id', '0'),
+                  ('batch_006', 'EV006', 'customer_id', '-10'),
+                  ('batch_007', 'EV007', 'customer_id', '1000001.5'),
+                  ('batch_008', 'EV008', 'customer_id', '"abc"'),
+
+                  ('batch_009', 'DUP001', 'customer_id', '1000001'),
+                  ('batch_010', 'DUP001', 'customer_id', '1000001'),
+
+                  ('batch_011', 'EV011', 'event_type', '"unknown"'),
+                  ('batch_012', 'EV012', 'product_id', 'null'),
+
+                  ('batch_013', 'EV013', 'event_type', '" PRODUCT_VIEW "'),
+                  ('batch_014', 'EV014', 'device_type', '" MOBILE "'),
+                  ('batch_015', 'EV015', 'referrer', '" GOOGLE "'),
+
+                  ('batch_016', 'EV016', 'session_id', '""'),
+                  ('batch_017', 'EV017', 'event_timestamp', '"invalid-date"'),
+                  ('batch_018', 'EV018', 'page_url', '""'),
+                  ('batch_019', 'EV019', 'product_id', '"abc"'),
+
+                  ('batch_020', 'DUP002', 'customer_id', '1000001'),
+                  ('batch_021', ' DUP002 ', 'customer_id', '1000001'),
+
+                  ('batch_022', 'DUP003', 'customer_id', '1000001'),
+                  ('batch_022', 'DUP003', 'customer_id', '1000001'),
+                  ('batch_023', 'DUP003', 'customer_id', '999999999'),
+
+                  ('batch_027', 'EV027', 'product_id', '999999999'),
+                  ('batch_028', 'EV028', 'product_id', '1000002')
+
+          ),
+
+          unique_payloads AS (
+
+              SELECT
+                  batch_id,
+                  field_name,
+                  field_value,
+
+                  OBJECT_INSERT(
+                      payload,
+                      'event_id',
+                      TO_VARIANT(event_id),
+                      TRUE
+                  ) AS payload
+
+              FROM test_cases
+              CROSS JOIN base_payload
+
+          ),
+
+          modified_payloads AS (
+
+              SELECT
+                  batch_id,
+
+                  OBJECT_INSERT(
+                      payload,
+                      field_name,
+                      PARSE_JSON(field_value),
+                      TRUE
+                  ) AS payload
+
+              FROM unique_payloads
+
+          ),
+
+          additional_cases AS (
+
+              SELECT
+                  'batch_024' AS batch_id,
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV024",
+                          "session_id": "S024",
+                          "customer_id": 1000001,
+                          "product_id": null,
+                          "event_type": "page_view",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  ) AS payload
+
+              UNION ALL
+
+              SELECT
+                  'batch_025',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV025",
+                          "session_id": "S025",
+                          "customer_id": 1000002,
+                          "event_type": "checkout_started",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/checkout",
+                          "device_type": "mobile",
+                          "referrer": "google"
+                      }'
+                  )
+
+              UNION ALL
+
+              SELECT
+                  'batch_026',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV026",
+                          "session_id": "S026",
+                          "customer_id": 999999999,
+                          "product_id": null,
+                          "event_type": "page_view",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  )
+
+          ),
+
+          all_cases AS (
+
+              SELECT * FROM modified_payloads
+
+              UNION ALL
+
+              SELECT * FROM additional_cases
+
+          )
+
+          SELECT
+              payload::VARIANT AS RAW_PAYLOAD,
+              batch_id::VARCHAR AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'kafka_clickstream'::VARCHAR
+                  AS _SOURCE_SYSTEM
+
+          FROM all_cases
+
+      - input: ref('int_known_customers')
+        rows:
+          - customer_id: 1000001
+          - customer_id: 1000002
+
+      - input: ref('int_known_products')
+        rows:
+          - product_id: 1000001
+          - product_id: 1000002
+
+    expect:
+      rows:
+        - event_id: EV001
+          customer_id: 1000001
+          product_id: 1000001
+          event_type: product_view
+          device_type: desktop
+          referrer: direct
+
+        - event_id: EV002
+          customer_id: 1000002
+          product_id: 1000001
+          event_type: product_view
+          device_type: desktop
+          referrer: direct
+
+        - event_id: EV013
+          customer_id: 1000001
+          product_id: 1000001
+          event_type: product_view
+          device_type: desktop
+          referrer: direct
+
+        - event_id: EV014
+          customer_id: 1000001
+          product_id: 1000001
+          event_type: product_view
+          device_type: mobile
+          referrer: direct
+
+        - event_id: EV015
+          customer_id: 1000001
+          product_id: 1000001
+          event_type: product_view
+          device_type: desktop
+          referrer: google
+
+        - event_id: EV024
+          customer_id: 1000001
+          product_id: null
+          event_type: page_view
+          device_type: desktop
+          referrer: direct
+
+        - event_id: EV025
+          customer_id: 1000002
+          product_id: null
+          event_type: checkout_started
+          device_type: mobile
+          referrer: google
+
+        - event_id: EV028
+          customer_id: 1000001
+          product_id: 1000002
+          event_type: product_view
+          device_type: desktop
+          referrer: direct

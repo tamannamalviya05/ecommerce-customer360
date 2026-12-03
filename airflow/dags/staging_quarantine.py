@@ -13,6 +13,7 @@ ENVIRONMENTS = ("dev", "test", "prod")
 
 def execute_dbt(arguments, environment):
     """Execute dbt against the selected environment."""
+
     subprocess.run(
         ["dbt", *arguments, "--target", environment],
         cwd="/opt/airflow/dbt/ecommerce",
@@ -51,66 +52,52 @@ def staging_quarantine():
     @task
     def validate_environment(**context):
         """Validate the selected environment."""
+
         environment = context["params"]["environment"]
-        confirm_prod = context["params"]["confirm_prod"]
 
         if environment not in ENVIRONMENTS:
             raise AirflowFailException(f"Unsupported environment: {environment}")
 
-        if environment == "prod" and not confirm_prod:
-            raise AirflowFailException("Production execution requires confirm_prod=true.")
+        if environment != "dev":
+            raise AirflowFailException(
+                "Quarantine upgrades are currently validated only in development."
+            )
 
         print(f"Selected dbt target: {environment}")
 
         return environment
 
     @task
-    def run_staging_models(environment):
-        """Run all dbt staging models."""
-        execute_dbt(
-            ["run", "--select", "path:models/staging"],
-            environment,
-        )
+    def build_staging_quarantine(environment):
+        """Build and test models in dependency order."""
 
-    @task
-    def test_staging_models(environment):
-        """Run dbt staging tests."""
         execute_dbt(
-            ["test", "--select", "path:models/staging"],
-            environment,
-        )
-
-    @task
-    def run_quarantine_models(environment):
-        """Create or refresh quarantine detection views."""
-        execute_dbt(
-            ["run", "--select", "path:models/quarantine"],
+            [
+                "build",
+                "--select",
+                "path:models/intermediate",
+                "path:models/staging",
+                "path:models/quarantine",
+            ],
             environment,
         )
 
     @task
     def persist_quarantine_records(environment):
-        """Persist invalid records in Snowflake."""
-        macros = [
-            "merge_payment_quarantine",
-            "merge_ad_spend_quarantine",
-            "merge_vendor_catalog_quarantine",
-        ]
+        """Persist invalid records from all eight sources."""
 
-        for macro in macros:
-            execute_dbt(
-                ["run-operation", macro],
-                environment,
-            )
+        execute_dbt(
+            ["run-operation", "merge_all_quarantine"],
+            environment,
+        )
 
     environment = validate_environment()
 
-    staging = run_staging_models(environment)
-    staging_tests = test_staging_models(environment)
-    quarantine = run_quarantine_models(environment)
+    build = build_staging_quarantine(environment)
+
     persist = persist_quarantine_records(environment)
 
-    staging >> staging_tests >> quarantine >> persist
+    build >> persist
 
 
 staging_quarantine()

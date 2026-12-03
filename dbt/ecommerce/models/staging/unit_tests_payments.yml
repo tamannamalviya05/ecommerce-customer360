@@ -1,0 +1,182 @@
+version: 2
+
+unit_tests:
+  - name: test_payments_staging_validation
+    model: stg_payments
+
+    given:
+      - input: ref('int_effective_payments')
+        format: sql
+        rows: |
+          WITH base AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "order_id": "101",
+                      "customer_id": 1000001,
+                      "amount": 500,
+                      "currency": "INR",
+                      "payment_method": "upi",
+                      "payment_status": "SUCCESS",
+                      "transaction_timestamp": "2026-11-25T10:00:00+00:00"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS payment_id,
+                  column2::VARCHAR AS field_name,
+                  column3::VARCHAR AS field_value,
+                  column4::VARCHAR AS batch_id
+
+              FROM VALUES
+
+                  ('PAY001', 'payment_status', '"SUCCESS"', 'batch_001'),
+                  ('PAY002', 'payment_status', '"FAILED"', 'batch_002'),
+                  ('PAY003', 'payment_status', '"PENDING"', 'batch_003'),
+                  ('PAY004', 'payment_status', '"REFUNDED"', 'batch_004'),
+
+                  ('PAY005', 'order_id', '"999999"', 'batch_005'),
+                  ('PAY006', 'customer_id', '1000002', 'batch_006'),
+                  ('PAY007', 'customer_id', '8888888', 'batch_007'),
+                  ('PAY008', 'customer_id', '1000003', 'batch_008'),
+
+                  ('PAY009', 'customer_id', '0', 'batch_009'),
+                  ('PAY010', 'customer_id', '1000001.5', 'batch_010'),
+                  ('PAY011', 'amount', '-500', 'batch_011'),
+                  ('PAY012', 'amount', '0', 'batch_012'),
+                  ('PAY013', 'payment_status', '"UNKNOWN"', 'batch_013'),
+                  ('PAY014', 'currency', '"XXX"', 'batch_014'),
+                  ('PAY015', 'payment_method', '""', 'batch_015'),
+                  ('PAY016', 'transaction_timestamp', '"invalid"', 'batch_016'),
+
+                  ('PAY017', 'currency', '" usd "', 'batch_017'),
+                  ('PAY018', 'payment_status', '" success "', 'batch_018'),
+                  ('PAY019', 'payment_method', '" UPI "', 'batch_019'),
+                  ('PAY020', 'order_id', '"000101"', 'batch_020'),
+
+                  ('PAY021', 'amount', '100', 'batch_021'),
+                  ('PAY021', 'amount', '200', 'batch_022'),
+
+                  ('PAY022', 'amount', '500', 'batch_023'),
+                  ('PAY022', 'amount', '-500', 'batch_024'),
+
+                  ('PAY023', 'order_id', '"abc"', 'batch_025'),
+                  ('PAY024', 'amount', '0.001', 'batch_026')
+
+          ),
+
+          generated AS (
+
+              SELECT
+
+                  OBJECT_INSERT(
+                      OBJECT_INSERT(
+                          payload::OBJECT,
+                          'payment_id',
+                          TO_VARIANT(payment_id),
+                          TRUE
+                      ),
+                      field_name,
+                      PARSE_JSON(field_value),
+                      TRUE
+                  ) AS raw_payload,
+
+                  batch_id
+
+              FROM base
+              CROSS JOIN test_cases
+
+          )
+
+          SELECT
+              raw_payload::VARIANT AS RAW_PAYLOAD,
+
+              batch_id::VARCHAR AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'payment_api'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM generated
+
+      - input: ref('int_known_orders')
+        rows:
+          - order_id: 101
+          - order_id: 102
+
+      - input: ref('int_known_order_customers')
+        rows:
+          - order_id: 101
+            customer_id: 1000001
+
+          - order_id: 102
+            customer_id: 1000001
+
+          - order_id: 101
+            customer_id: 8888888
+
+          - order_id: 101
+            customer_id: 1000003
+
+      - input: ref('int_known_customers')
+        rows:
+          - customer_id: 1000001
+          - customer_id: 1000002
+          - customer_id: 1000003
+
+    expect:
+      rows:
+        - payment_id: PAY001
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY002
+          customer_id: 1000001
+          payment_status: FAILED
+          amount: 500
+
+        - payment_id: PAY003
+          customer_id: 1000001
+          payment_status: PENDING
+          amount: 500
+
+        - payment_id: PAY004
+          customer_id: 1000001
+          payment_status: REFUNDED
+          amount: 500
+
+        - payment_id: PAY008
+          customer_id: 1000003
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY017
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY018
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY019
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY020
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 500
+
+        - payment_id: PAY021
+          customer_id: 1000001
+          payment_status: SUCCESS
+          amount: 200

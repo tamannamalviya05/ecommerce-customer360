@@ -20,7 +20,7 @@ TABLES = {
         "RAW_AD_SPEND",
     ),
     "clickstream": (
-        Path("data/bronze/clickstream/clickstream_20000.jsonl"),
+        Path("data/bronze/clickstream/clickstream_events.jsonl"),
         "RAW_CLICKSTREAM",
     ),
     "mysql_cdc_customers": (
@@ -52,7 +52,7 @@ KEYS = {
     "mysql_cdc_customers": "_BATCH_ID",
     "mysql_cdc_orders": "_BATCH_ID",
     "mysql_cdc_order_items": "_BATCH_ID",
-    "vendor_catalog": "TO_JSON(RAW_PAYLOAD)",
+    "vendor_catalog": ("TO_JSON(ARRAY_CONSTRUCT(_BATCH_ID, RAW_PAYLOAD:product_id::STRING))"),
     "fx_rates": (
         "TO_JSON(ARRAY_CONSTRUCT("
         "RAW_PAYLOAD:rate_date::STRING, "
@@ -143,6 +143,15 @@ def load_bronze(source, dry_run=False):
         cursor = connection.cursor()
 
         try:
+            cursor.execute("USE SECONDARY ROLES NONE")
+
+            cursor.execute("SELECT CURRENT_ROLE(), CURRENT_DATABASE()")
+
+            actual_role, actual_database = cursor.fetchone()
+            expected_role = f"{database}_ROLE"
+
+            if actual_role != expected_role or actual_database != database:
+                raise PermissionError("Snowflake environment or role mismatch.")
             cursor.execute(
                 """
                 CREATE TEMPORARY TABLE BRONZE_LOAD_STAGING (

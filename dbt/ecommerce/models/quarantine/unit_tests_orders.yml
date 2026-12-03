@@ -1,0 +1,181 @@
+version: 2
+
+unit_tests:
+  - name: test_orders_quarantine_validation
+    model: q_orders_invalid
+
+    given:
+      - input: source('bronze', 'raw_cdc_orders')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS _BATCH_ID,
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+              'mysql_cdc'::VARCHAR AS _SOURCE_SYSTEM
+          FROM VALUES
+              (
+                  '{"payload":{"op":"c","after":{"order_id":1,"customer_id":101,"order_status":"COMPLETED","total_amount":500.00,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_001'
+              ),
+              (
+                  '{"payload":{"op":"u","after":{"order_id":2,"customer_id":102,"order_status":"COMPLETED","total_amount":750.00,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_002'
+              ),
+              (
+                  '{"payload":{"op":"r","after":{"order_id":3,"customer_id":103,"order_status":"PENDING","total_amount":1000.00,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_003'
+              ),
+              (
+                  '{"payload":{"op":"d","before":{"order_id":4}}}',
+                  'batch_004'
+              ),
+              (
+                  '{"payload":{"op":"x","after":{"order_id":5}}}',
+                  'batch_005'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"customer_id":106,"total_amount":500.00}}}',
+                  'batch_006'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":-7,"customer_id":107,"total_amount":500.00}}}',
+                  'batch_007'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":"abc","customer_id":108,"total_amount":500.00}}}',
+                  'batch_008'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":9,"total_amount":500.00}}}',
+                  'batch_009'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":10,"customer_id":-110,"total_amount":500.00}}}',
+                  'batch_010'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":11,"customer_id":111,"order_status":"COMPLETED"}}}',
+                  'batch_011'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":12,"customer_id":112,"order_status":"COMPLETED","total_amount":-500.00}}}',
+                  'batch_012'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":13,"customer_id":113,"order_status":"COMPLETED","total_amount":"abc"}}}',
+                  'batch_013'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":14,"customer_id":114,"order_status":"COMPLETED","total_amount":0,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_014'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":15,"customer_id":115,"total_amount":500.00}}}',
+                  'batch_015'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":16,"customer_id":116,"order_status":"COMPLETED","total_amount":500.00,"updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_016'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":17,"customer_id":117,"order_status":"COMPLETED","total_amount":500.00,"created_at":"2026-11-25T09:00:00Z"}}}',
+                  'batch_017'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":18,"customer_id":118,"order_status":"COMPLETED","total_amount":500.00,"created_at":"2026-11-25T10:00:00Z","updated_at":"2026-11-25T09:00:00Z"}}}',
+                  'batch_018'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":19.5,"customer_id":119,"order_status":"COMPLETED","total_amount":500.00}}}',
+                  'batch_019'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":20,"customer_id":120.5,"order_status":"COMPLETED","total_amount":500.00}}}',
+                  'batch_020'
+              ),
+                            (
+                  '{"payload":{"op":"c","after":{"order_id":21,"customer_id":121,"order_status":"COMPLETED","total_amount":500.00,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_021'
+              ),
+              (
+                  '{"payload":{"op":"c","after":{"order_id":22,"customer_id":999999,"order_status":"COMPLETED","total_amount":500.00,"created_at":"2026-11-25T09:00:00Z","updated_at":"2026-11-25T10:00:00Z"}}}',
+                  'batch_022'
+              )
+
+      - input: ref('int_known_customers')
+        rows:
+          - customer_id: 101
+          - customer_id: 102
+          - customer_id: 103
+          - customer_id: 106
+          - customer_id: 107
+          - customer_id: 108
+          - customer_id: 111
+          - customer_id: 112
+          - customer_id: 113
+          - customer_id: 114
+          - customer_id: 115
+          - customer_id: 116
+          - customer_id: 117
+          - customer_id: 118
+          - customer_id: 119
+          - customer_id: 121
+
+      - input: ref('int_order_cdc_conflicts')
+        rows:
+          - cdc_event_id: batch_021
+
+    expect:
+      rows:
+        - source_batch_id: batch_005
+          validation_rule: INVALID_CDC_OPERATION
+
+        - source_batch_id: batch_006
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_007
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_008
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_009
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_010
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_TOTAL_AMOUNT
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_TOTAL_AMOUNT
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_TOTAL_AMOUNT
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_ORDER_STATUS
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_CREATED_AT
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_TIMESTAMP_SEQUENCE
+
+        - source_batch_id: batch_019
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_020
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_021
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_batch_id: batch_022
+          validation_rule: CUSTOMER_NOT_FOUND

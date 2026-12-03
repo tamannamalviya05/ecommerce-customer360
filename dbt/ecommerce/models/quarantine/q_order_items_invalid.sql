@@ -1,99 +1,102 @@
-{{ config(materialized='view') }}
+{{ config(
+    materialized='view',
+    schema='quarantine',
+    alias='q_order_items_invalid'
+) }}
 
 WITH bronze_order_items AS (
 
     SELECT
-        RAW_PAYLOAD:payload:op::STRING AS cdc_operation,
-
+        *,
         CASE
             WHEN RAW_PAYLOAD:payload:op::STRING = 'd'
                 THEN RAW_PAYLOAD:payload:before
             ELSE RAW_PAYLOAD:payload:after
-        END AS item_data,
-
-        RAW_PAYLOAD AS raw_payload
+        END AS order_item_data
 
     FROM {{ source('bronze', 'raw_cdc_order_items') }}
+
+),
+
+extracted AS (
+
+    SELECT
+        {{ extract_order_item_fields() }},
+        RAW_PAYLOAD AS raw_payload,
+
+        order_item_data:order_item_id::STRING
+            AS original_order_item_id
+
+    FROM bronze_order_items
+
+),
+
+references_checked AS (
+
+    SELECT
+        e.*,
+        o.order_id AS known_order_id,
+        p.product_id AS known_product_id
+
+    FROM extracted e
+
+    LEFT JOIN {{ ref('int_known_orders') }} o
+        ON e.order_id = o.order_id
+
+    LEFT JOIN {{ ref('int_known_products') }} p
+        ON e.product_id = p.product_id
 
 ),
 
 validated AS (
 
     SELECT
-        item_data:order_item_id::STRING AS order_item_id,
-        raw_payload,
+        e.*,
 
         CASE
-            WHEN cdc_operation IS NULL
-                OR cdc_operation NOT IN ('c', 'u', 'r', 'd')
-                THEN 'INVALID_CDC_OPERATION'
-
-            WHEN TRY_TO_NUMBER(
-                item_data:order_item_id::STRING
-            ) IS NULL
-                OR TRY_TO_NUMBER(
-                    item_data:order_item_id::STRING
-                ) <= 0
-                THEN 'INVALID_ORDER_ITEM_ID'
-
-            WHEN cdc_operation IN ('c', 'u', 'r')
-                AND (
-                    TRY_TO_NUMBER(
-                        item_data:order_id::STRING
-                    ) IS NULL
-                    OR TRY_TO_NUMBER(
-                        item_data:order_id::STRING
-                    ) <= 0
-                )
-                THEN 'INVALID_ORDER_ID'
-
-            WHEN cdc_operation IN ('c', 'u', 'r')
-                AND (
-                    TRY_TO_NUMBER(
-                        item_data:product_id::STRING
-                    ) IS NULL
-                    OR TRY_TO_NUMBER(
-                        item_data:product_id::STRING
-                    ) <= 0
-                )
-                THEN 'INVALID_PRODUCT_ID'
-
-            WHEN cdc_operation IN ('c', 'u', 'r')
-                AND (
-                    TRY_TO_NUMBER(
-                        item_data:quantity::STRING
-                    ) IS NULL
-                    OR TRY_TO_NUMBER(
-                        item_data:quantity::STRING
-                    ) <= 0
-                )
-                THEN 'INVALID_QUANTITY'
-
-            WHEN cdc_operation IN ('c', 'u', 'r')
-                AND (
-                    TRY_TO_DECIMAL(
-                        item_data:unit_price::STRING, 18, 2
-                    ) IS NULL
-                    OR TRY_TO_DECIMAL(
-                        item_data:unit_price::STRING, 18, 2
-                    ) < 0
-                )
-                THEN 'INVALID_UNIT_PRICE'
-
-            ELSE NULL
+            WHEN c.cdc_event_id IS NOT NULL
+                THEN 'CONFLICTING_CDC_EVENT_ID'
+            ELSE {{ validate_order_item() }}
         END AS validation_rule
 
-    FROM bronze_order_items
+    FROM references_checked e
+
+    LEFT JOIN {{ ref('int_order_item_cdc_conflicts') }} c
+        ON e.batch_id = c.cdc_event_id
+
+),
+
+invalid_records AS (
+
+    SELECT
+        'RAW_CDC_ORDER_ITEMS' AS source_table,
+
+        original_order_item_id AS source_record_id,
+
+        raw_payload,
+        validation_rule,
+
+        'Order Items CDC failed validation: '
+            || validation_rule AS failure_reason,
+
+        batch_id AS source_batch_id,
+
+        ingested_at AS source_ingested_at
+
+    FROM validated
+
+    WHERE validation_rule IS NOT NULL
 
 )
 
 SELECT
-    'RAW_CDC_ORDER_ITEMS' AS source_table,
-    order_item_id AS source_record_id,
-    raw_payload,
-    validation_rule,
-    'Order Items CDC failed validation: ' || validation_rule
-        AS failure_reason
+    *,
+    {{ generate_quarantine_key(
+        "'RAW_CDC_ORDER_ITEMS'",
+        "source_batch_id",
+        "source_record_id",
+        "raw_payload",
+        "validation_rule"
+    ) }} AS quarantine_key
 
-FROM validated
-WHERE validation_rule IS NOT NULL
+FROM invalid_records

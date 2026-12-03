@@ -12,6 +12,8 @@ from typing import Any
 
 from kafka import KafkaProducer
 
+from src.common.reference_data import load_reference_data
+
 LOGGER = logging.getLogger(__name__)
 
 DEFAULT_TOPIC = "ecommerce.clickstream"
@@ -29,16 +31,37 @@ DEVICES = ("desktop", "mobile", "tablet")
 REFERRERS = ("direct", "google", "facebook", "email", "instagram")
 
 
-def generate_events(count: int, seed: int | None = None):
-    """Generate realistic synthetic clickstream events."""
+def generate_events(
+    count: int,
+    seed: int | None = None,
+    customers: list[dict] | None = None,
+    products: list[dict] | None = None,
+):
+    """Generate clickstream events using shared MySQL reference data."""
     if count < 1:
         raise ValueError("count must be at least 1")
+
+    if customers is None:
+        customers = load_reference_data("customers")
+
+    if products is None:
+        products = load_reference_data("products")
+
+    if not customers:
+        raise ValueError("Customer reference data cannot be empty")
+
+    if not products:
+        raise ValueError("Product reference data cannot be empty")
+
+    customer_ids = [int(customer["customer_id"]) for customer in customers]
+
+    product_ids = [int(product["product_id"]) for product in products]
 
     rng = random.Random(seed)
     generated = 0
 
     while generated < count:
-        customer_id = rng.randint(1, 5000)
+        customer_id = rng.choice(customer_ids)
         session_id = str(uuid.uuid4())
         device_type = rng.choice(DEVICES)
         referrer = rng.choice(REFERRERS)
@@ -53,7 +76,7 @@ def generate_events(count: int, seed: int | None = None):
             )[0]
 
             product_id = (
-                rng.randint(1, 1000)
+                rng.choice(product_ids)
                 if event_type
                 in {
                     "product_view",
