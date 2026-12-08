@@ -7,17 +7,11 @@ from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
-ENVIRONMENT_DATABASES = {
-    "dev": "C360_DEV",
-    "test": "C360_TEST",
-    "prod": "C360_PROD",
-}
-
-DATABASE_ROLES = {
-    "C360_DEV": "C360_DEV_ROLE",
-    "C360_TEST": "C360_TEST_ROLE",
-    "C360_PROD": "C360_PROD_ROLE",
-}
+from src.ingestion.bronze_execution_policy import (
+    resolve_loader_settings,
+    should_ingest,
+    validate_execution,
+)
 
 SOURCES = [
     "payments",
@@ -47,6 +41,10 @@ SOURCES = [
             default=False,
             type="boolean",
         ),
+        "validation_mode": Param(
+            default=False,
+            type="boolean",
+        ),
     },
     tags=["ecommerce", "bronze", "snowflake"],
 )
@@ -54,25 +52,36 @@ def bronze_ingestion():
 
     @task
     def validate_environment(**context):
-        """Validate the selected execution environment."""
+        """Validate the selected execution environment and mode."""
+
         environment = context["params"]["environment"]
         confirm_prod = context["params"]["confirm_prod"]
+        validation_mode = context["params"]["validation_mode"]
 
-        if environment not in ENVIRONMENT_DATABASES:
-            raise AirflowFailException(f"Unsupported environment: {environment}")
-
-        if environment == "prod" and not confirm_prod:
-            raise AirflowFailException("Production execution requires confirm_prod=true.")
-
-        database = ENVIRONMENT_DATABASES[environment]
+        try:
+            database = validate_execution(
+                environment=environment,
+                confirm_prod=confirm_prod,
+                validation_mode=validation_mode,
+            )
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from exc
 
         print(f"Environment: {environment}")
         print(f"Snowflake database: {database}")
+        print(f"Validation mode: {validation_mode}")
 
-        return database
+        return {
+            "database": database,
+            "validation_mode": validation_mode,
+        }
 
     @task
-    def ingest_payment_data():
+    def ingest_payment_data(settings):
+        if not should_ingest(settings["validation_mode"]):
+            print("VALIDATION MODE: Payments API ingestion bypassed.")
+            return {"status": "VALIDATION_BYPASSED"}
+
         from src.ingestion.payment_api_ingestor import ingest_payments
 
         result = ingest_payments(
@@ -84,7 +93,11 @@ def bronze_ingestion():
         return result
 
     @task
-    def ingest_ad_spend_data():
+    def ingest_ad_spend_data(settings):
+        if not should_ingest(settings["validation_mode"]):
+            print("VALIDATION MODE: Ad Spend API ingestion bypassed.")
+            return {"status": "VALIDATION_BYPASSED"}
+
         from src.ingestion.ad_spend_api_ingestor import ingest_ad_spend
 
         result = ingest_ad_spend(
@@ -96,7 +109,11 @@ def bronze_ingestion():
         return result
 
     @task
-    def ingest_vendor_catalog_data(**context):
+    def ingest_vendor_catalog_data(settings, **context):
+        if not should_ingest(settings["validation_mode"]):
+            print("VALIDATION MODE: Vendor Catalog ingestion bypassed.")
+            return {"status": "VALIDATION_BYPASSED"}
+
         from datetime import date
         from pathlib import Path
 
@@ -131,7 +148,11 @@ def bronze_ingestion():
         return result
 
     @task
-    def ingest_fx_rates_data():
+    def ingest_fx_rates_data(settings):
+        if not should_ingest(settings["validation_mode"]):
+            print("VALIDATION MODE: FX Rates API ingestion bypassed.")
+            return {"status": "VALIDATION_BYPASSED"}
+
         from src.ingestion.fx_rates_ingestor import ingest_fx_rates
 
         result = ingest_fx_rates()
@@ -140,9 +161,10 @@ def bronze_ingestion():
         return result
 
     @task
-    def check_bronze_file(source, database):
+    def check_bronze_file(source, settings):
         from src.ingestion.snowflake_bronze_loader import TABLES
 
+        database = settings["database"]
         file_path, table = TABLES[source]
 
         if not file_path.is_file():
@@ -154,33 +176,39 @@ def bronze_ingestion():
         return source
 
     @task
-    def load_snowflake_bronze(source, database):
+    def load_snowflake_bronze(source, settings):
         from src.ingestion.snowflake_bronze_loader import load_bronze
 
-        if database not in DATABASE_ROLES:
-            raise AirflowFailException(f"Unsupported database: {database}")
+        database = settings["database"]
+        validation_mode = settings["validation_mode"]
+
+        try:
+            role, dry_run = resolve_loader_settings(
+                database=database,
+                validation_mode=validation_mode,
+            )
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from exc
 
         os.environ["SNOWFLAKE_DATABASE"] = database
-        os.environ["SNOWFLAKE_ROLE"] = DATABASE_ROLES[database]
+        os.environ["SNOWFLAKE_ROLE"] = role
 
-        print(f"Loading {source} into {database}")
-        print(f"Using role: {DATABASE_ROLES[database]}")
+        print(f"Source: {source}")
+        print(f"Snowflake database: {database}")
+        print(f"Using role: {role}")
+        print(f"Dry run: {dry_run}")
 
-        load_bronze(source=source, dry_run=False)
+        load_bronze(
+            source=source,
+            dry_run=dry_run,
+        )
 
-    database = validate_environment()
+    settings = validate_environment()
 
-    payments_ingestion = ingest_payment_data()
-    ad_spend_ingestion = ingest_ad_spend_data()
-    vendor_ingestion = ingest_vendor_catalog_data()
-    fx_rates_ingestion = ingest_fx_rates_data()
-
-    database >> [
-        payments_ingestion,
-        ad_spend_ingestion,
-        vendor_ingestion,
-        fx_rates_ingestion,
-    ]
+    payments_ingestion = ingest_payment_data(settings)
+    ad_spend_ingestion = ingest_ad_spend_data(settings)
+    vendor_ingestion = ingest_vendor_catalog_data(settings)
+    fx_rates_ingestion = ingest_fx_rates_data(settings)
 
     source_dependencies = {
         "payments": payments_ingestion,
@@ -190,9 +218,9 @@ def bronze_ingestion():
     }
 
     for source in SOURCES:
-        validated = check_bronze_file.override(task_id=f"check_{source}")(source, database)
+        validated = check_bronze_file.override(task_id=f"check_{source}")(source, settings)
 
-        load_snowflake_bronze.override(task_id=f"load_{source}")(validated, database)
+        load_snowflake_bronze.override(task_id=f"load_{source}")(validated, settings)
 
         if source in source_dependencies:
             source_dependencies[source] >> validated

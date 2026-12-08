@@ -1551,16 +1551,42 @@ def verify_fx_rate_business_key_collision(
             WHERE SOURCE_TABLE = 'RAW_FX_RATES'
 
               AND CONCAT(
-                  UPPER(TRIM(RAW_PAYLOAD:base_currency::STRING)),
-                  '|',
-                  UPPER(TRIM(RAW_PAYLOAD:quote_currency::STRING)),
-                  '|',
-                  TO_VARCHAR(
-                      TRY_TO_DATE(RAW_PAYLOAD:rate_date::STRING),
-                      'YYYY-MM-DD'
-                  )
-              ) = %s
-
+    UPPER(
+        REGEXP_REPLACE(
+            RAW_PAYLOAD:base_currency::STRING,
+            '^[[:space:]]+|[[:space:]]+$',
+            ''
+        )
+    ),
+    '|',
+    UPPER(
+        REGEXP_REPLACE(
+            RAW_PAYLOAD:quote_currency::STRING,
+            '^[[:space:]]+|[[:space:]]+$',
+            ''
+        )
+    ),
+    '|',
+    CASE
+        WHEN TYPEOF(RAW_PAYLOAD:rate_date) = 'VARCHAR'
+          AND REGEXP_LIKE(
+              RAW_PAYLOAD:rate_date::STRING,
+              '[0-9]{4}-[0-9]{2}-[0-9]{2}'
+          )
+          AND LEFT(
+              RAW_PAYLOAD:rate_date::STRING,
+              4
+          ) <> '0000'
+        THEN TO_VARCHAR(
+            TRY_TO_DATE(
+                RAW_PAYLOAD:rate_date::STRING,
+                'YYYY-MM-DD'
+            ),
+            'YYYY-MM-DD'
+        )
+        ELSE NULL
+    END
+) = %s
               AND (
                   CORRECTION_ID IS NULL
                   OR CORRECTION_ID <> %s

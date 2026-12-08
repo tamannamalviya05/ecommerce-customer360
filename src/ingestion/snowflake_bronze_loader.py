@@ -61,6 +61,24 @@ KEYS = {
     ),
 }
 
+KEY_COMPONENTS = {
+    "payments": ("RAW_PAYLOAD:payment_id::STRING",),
+    "ad_spend": ("RAW_PAYLOAD:spend_id::STRING",),
+    "clickstream": ("RAW_PAYLOAD:event_id::STRING",),
+    "mysql_cdc_customers": ("_BATCH_ID",),
+    "mysql_cdc_orders": ("_BATCH_ID",),
+    "mysql_cdc_order_items": ("_BATCH_ID",),
+    "vendor_catalog": (
+        "_BATCH_ID",
+        "RAW_PAYLOAD:product_id::STRING",
+    ),
+    "fx_rates": (
+        "RAW_PAYLOAD:rate_date::STRING",
+        "RAW_PAYLOAD:base_currency::STRING",
+        "RAW_PAYLOAD:quote_currency::STRING",
+    ),
+}
+
 
 def validate_file(path):
     """Validate the local JSONL file."""
@@ -96,6 +114,32 @@ def get_key_expression(source, alias):
     expression = expression.replace("_BATCH_ID", f"{alias}._BATCH_ID")
 
     return expression
+
+
+def get_missing_key_condition(source, alias):
+    """Detect missing or blank individual deduplication key components."""
+
+    conditions = []
+
+    for component in KEY_COMPONENTS[source]:
+        expression = component.replace(
+            "RAW_PAYLOAD",
+            f"{alias}.RAW_PAYLOAD",
+        )
+
+        expression = expression.replace(
+            "_BATCH_ID",
+            f"{alias}._BATCH_ID",
+        )
+
+        conditions.append(f"NULLIF(TRIM({expression}), '') IS NULL")
+
+        if component.startswith("RAW_PAYLOAD:"):
+            variant_expression = expression.removesuffix("::STRING")
+
+            conditions.append(f"IS_NULL_VALUE({variant_expression})")
+
+    return "(" + " OR ".join(conditions) + ")"
 
 
 def load_bronze(source, dry_run=False):
@@ -138,6 +182,7 @@ def load_bronze(source, dry_run=False):
     staged_filename = f"{path.name}.gz"
     staging_key = get_key_expression(source, "s")
     target_key = get_key_expression(source, "t")
+    missing_key_condition = get_missing_key_condition(source, "s")
 
     try:
         cursor = connection.cursor()
@@ -152,6 +197,15 @@ def load_bronze(source, dry_run=False):
 
             if actual_role != expected_role or actual_database != database:
                 raise PermissionError("Snowflake environment or role mismatch.")
+
+            if dry_run:
+                temporary_stage = f"{database}.BRONZE.BRONZE_DRY_RUN_STAGE"
+
+                cursor.execute(f"CREATE TEMPORARY STAGE {temporary_stage}")
+
+                stage = f"@{temporary_stage}/{source}/"
+
+                print("DRY RUN: Using isolated temporary stage.")
             cursor.execute(
                 """
                 CREATE TEMPORARY TABLE BRONZE_LOAD_STAGING (
@@ -163,7 +217,11 @@ def load_bronze(source, dry_run=False):
                 """
             )
 
-            put_sql = f"PUT 'file://{path.as_posix()}' {stage} AUTO_COMPRESS=TRUE OVERWRITE=TRUE"
+            overwrite = "FALSE" if dry_run else "TRUE"
+
+            put_sql = (
+                f"PUT 'file://{path.as_posix()}' {stage} AUTO_COMPRESS=TRUE OVERWRITE={overwrite}"
+            )
             cursor.execute(put_sql)
 
             copy_sql = f"""
@@ -202,13 +260,53 @@ def load_bronze(source, dry_run=False):
                 f"""
                 SELECT COUNT(*)
                 FROM BRONZE_LOAD_STAGING s
-                WHERE {staging_key} IS NULL
+                WHERE {missing_key_condition}
                 """
             )
             missing_keys = cursor.fetchone()[0]
 
             if missing_keys:
                 raise ValueError(f"{missing_keys} records have missing deduplication keys")
+            # Detect conflicting payloads within incoming records.
+            cursor.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM (
+                    SELECT {staging_key} AS RECORD_KEY
+                    FROM BRONZE_LOAD_STAGING s
+                    GROUP BY {staging_key}
+                    HAVING COUNT(DISTINCT s.RAW_PAYLOAD) > 1
+                ) conflicts
+                """
+            )
+
+            incoming_conflicts = cursor.fetchone()[0]
+
+            if incoming_conflicts:
+                raise ValueError(
+                    f"{incoming_conflicts} incoming deduplication keys have conflicting payloads"
+                )
+
+            # Detect conflicting payloads against existing Bronze records.
+            cursor.execute(
+                f"""
+                SELECT COUNT(DISTINCT {staging_key})
+                FROM BRONZE_LOAD_STAGING s
+                INNER JOIN {table} t
+                ON {staging_key} = {target_key}
+                WHERE s.RAW_PAYLOAD IS DISTINCT FROM t.RAW_PAYLOAD
+                """
+            )
+
+            target_conflicts = cursor.fetchone()[0]
+
+            if target_conflicts:
+                raise ValueError(
+                    f"{target_conflicts} existing deduplication keys have conflicting payloads"
+                )
+
+            print(f"Incoming conflicting keys: {incoming_conflicts}")
+            print(f"Existing conflicting keys: {target_conflicts}")
 
             # Check how many distinct staged keys are new.
             new_records_sql = f"""
@@ -238,6 +336,7 @@ def load_bronze(source, dry_run=False):
 
             if dry_run:
                 print("DRY RUN: No target records inserted.")
+                print("DRY RUN: Persistent stage files were not modified.")
                 return
 
             # Insert distinct, previously unseen records.
@@ -309,7 +408,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Validate and compare without inserting target records",
+        help="Validate using a temporary stage without modifying target records",
     )
 
     args = parser.parse_args()
