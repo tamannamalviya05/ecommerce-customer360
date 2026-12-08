@@ -1,0 +1,399 @@
+
+version: 2
+
+unit_tests:
+  - name: test_clickstream_quarantine_validation
+    model: q_clickstream_invalid
+
+    given:
+      - input: source('bronze', 'raw_clickstream')
+        format: sql
+        rows: |
+          WITH base_payload AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "event_id": "EV001",
+                      "session_id": "S001",
+                      "customer_id": 1000001,
+                      "product_id": 1000001,
+                      "event_type": "product_view",
+                      "event_timestamp": "2026-11-25T09:00:00Z",
+                      "page_url": "/products/1000001",
+                      "device_type": "desktop",
+                      "referrer": "direct"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS operation,
+                  column3::VARCHAR AS field_name,
+                  column4::VARCHAR AS field_value
+
+              FROM VALUES
+
+                  ('batch_001', 'UPDATE', 'event_type', '"product_view"'),
+                  ('batch_002', 'UPDATE', 'event_type', '"add_to_cart"'),
+                  ('batch_003', 'UPDATE', 'event_type', '"remove_from_cart"'),
+                  ('batch_004', 'UPDATE', 'event_type', '"purchase"'),
+
+                  ('batch_005', 'DELETE', 'event_id', 'null'),
+                  ('batch_006', 'UPDATE', 'event_id', '""'),
+                  ('batch_007', 'UPDATE', 'event_id', '"   "'),
+
+                  ('batch_008', 'DELETE', 'session_id', 'null'),
+                  ('batch_009', 'UPDATE', 'session_id', '""'),
+                  ('batch_010', 'UPDATE', 'session_id', '"   "'),
+
+                  ('batch_011', 'UPDATE', 'event_type', '"unknown"'),
+                  ('batch_012', 'DELETE', 'event_type', 'null'),
+                  ('batch_013', 'UPDATE', 'event_type', '""'),
+
+                  ('batch_014', 'UPDATE', 'event_timestamp', '"invalid-date"'),
+                  ('batch_015', 'DELETE', 'event_timestamp', 'null'),
+
+                  ('batch_016', 'DELETE', 'customer_id', 'null'),
+                  ('batch_017', 'UPDATE', 'customer_id', '0'),
+                  ('batch_018', 'UPDATE', 'customer_id', '-10'),
+                  ('batch_019', 'UPDATE', 'customer_id', '1000001.5'),
+                  ('batch_020', 'UPDATE', 'customer_id', '"abc"'),
+
+                  ('batch_021', 'DELETE', 'device_type', 'null'),
+                  ('batch_022', 'UPDATE', 'device_type', '"television"'),
+                  ('batch_023', 'UPDATE', 'device_type', '""'),
+
+                  ('batch_024', 'DELETE', 'product_id', 'null'),
+                  ('batch_025', 'UPDATE', 'product_id', 'null'),
+                  ('batch_026', 'UPDATE', 'product_id', '0'),
+                  ('batch_027', 'UPDATE', 'product_id', '-10'),
+                  ('batch_028', 'UPDATE', 'product_id', '1000001.5'),
+                  ('batch_029', 'UPDATE', 'product_id', '"abc"'),
+                  ('batch_030', 'UPDATE', 'product_id', '""'),
+
+                  ('batch_031', 'DELETE', 'page_url', 'null'),
+                  ('batch_032', 'UPDATE', 'page_url', '""'),
+                  ('batch_033', 'UPDATE', 'page_url', '"   "'),
+
+                  ('batch_034', 'DELETE', 'referrer', 'null'),
+                  ('batch_035', 'UPDATE', 'referrer', '"unknown"'),
+                  ('batch_036', 'UPDATE', 'referrer', '""'),
+
+                  ('batch_037', 'UPDATE', 'event_type', '" PRODUCT_VIEW "'),
+                  ('batch_038', 'UPDATE', 'device_type', '" MOBILE "'),
+                  ('batch_039', 'UPDATE', 'device_type', '"tablet"'),
+                  ('batch_040', 'UPDATE', 'referrer', '" GOOGLE "'),
+                  ('batch_041', 'UPDATE', 'referrer', '"facebook"'),
+                  ('batch_042', 'UPDATE', 'referrer', '"email"'),
+                  ('batch_043', 'UPDATE', 'referrer', '"instagram"'),
+
+                  ('batch_044', 'UPDATE', 'event_id', '"DUP001"'),
+                  ('batch_045', 'UPDATE', 'event_id', '" DUP001 "'),
+
+                  ('batch_046', 'UPDATE', 'event_id', '"DUP002"'),
+                  ('batch_047', 'UPDATE', 'event_id', '"DUP002"'),
+                  ('batch_053', 'UPDATE', 'customer_id', '999999999'),
+                  ('batch_054', 'UPDATE', 'product_id', '999999999')
+
+
+          ),
+
+          unique_payloads AS (
+
+              SELECT
+                  batch_id,
+                  operation,
+                  field_name,
+                  field_value,
+
+                  OBJECT_INSERT(
+                      payload,
+                      'event_id',
+                      TO_VARIANT(batch_id),
+                      TRUE
+                  ) AS payload
+
+              FROM test_cases
+              CROSS JOIN base_payload
+
+          ),
+
+          modified_payloads AS (
+
+              SELECT
+                  batch_id,
+
+                  CASE
+                      WHEN operation = 'DELETE'
+                          THEN OBJECT_DELETE(
+                              payload,
+                              field_name
+                          )
+
+                      ELSE OBJECT_INSERT(
+                          payload,
+                          field_name,
+                          PARSE_JSON(field_value),
+                          TRUE
+                      )
+                  END AS payload
+
+              FROM unique_payloads
+
+          ),
+
+          additional_cases AS (
+
+              SELECT
+                  'batch_048' AS batch_id,
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV048",
+                          "session_id": "S048",
+                          "customer_id": 1000001,
+                          "product_id": null,
+                          "event_type": "page_view",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  ) AS payload
+
+              UNION ALL
+
+              SELECT
+                  'batch_049',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV049",
+                          "session_id": "S049",
+                          "customer_id": 1000001,
+                          "event_type": "checkout_started",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/",
+                          "device_type": "mobile",
+                          "referrer": "google"
+                      }'
+                  )
+
+              UNION ALL
+
+              SELECT
+                  'batch_050',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "EV050",
+                          "session_id": "S050",
+                          "customer_id": 1000001,
+                          "product_id": "abc",
+                          "event_type": "page_view",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  )
+
+              UNION ALL
+
+              SELECT
+                  'batch_051',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "DUP003",
+                          "session_id": "S051",
+                          "customer_id": 1000001,
+                          "product_id": 1000001,
+                          "event_type": "purchase",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/products/1000001",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  )
+
+              UNION ALL
+
+              SELECT
+                  'batch_052',
+
+                  PARSE_JSON(
+                      '{
+                          "event_id": "DUP003",
+                          "session_id": "",
+                          "customer_id": 1000001,
+                          "product_id": 1000001,
+                          "event_type": "purchase",
+                          "event_timestamp": "2026-11-25T09:00:00Z",
+                          "page_url": "/products/1000001",
+                          "device_type": "desktop",
+                          "referrer": "direct"
+                      }'
+                  )
+
+          ),
+
+          all_cases AS (
+
+              SELECT * FROM modified_payloads
+
+              UNION ALL
+
+              SELECT * FROM additional_cases
+
+          )
+
+          SELECT
+              payload::VARIANT AS RAW_PAYLOAD,
+              batch_id::VARCHAR AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'kafka_clickstream'::VARCHAR
+                  AS _SOURCE_SYSTEM
+
+                    FROM all_cases
+
+      - input: ref('int_known_customers')
+        rows:
+          - customer_id: 1000001
+
+      - input: ref('int_known_products')
+        rows:
+          - product_id: 1000001
+
+    expect:
+      rows:
+
+        - source_batch_id: batch_005
+          validation_rule: MISSING_EVENT_ID
+
+        - source_batch_id: batch_006
+          validation_rule: MISSING_EVENT_ID
+
+        - source_batch_id: batch_007
+          validation_rule: MISSING_EVENT_ID
+
+        - source_batch_id: batch_008
+          validation_rule: MISSING_SESSION_ID
+
+        - source_batch_id: batch_009
+          validation_rule: MISSING_SESSION_ID
+
+        - source_batch_id: batch_010
+          validation_rule: MISSING_SESSION_ID
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_EVENT_TYPE
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_EVENT_TYPE
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_EVENT_TYPE
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_EVENT_TIMESTAMP
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_EVENT_TIMESTAMP
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_019
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_020
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_021
+          validation_rule: INVALID_DEVICE_TYPE
+
+        - source_batch_id: batch_022
+          validation_rule: INVALID_DEVICE_TYPE
+
+        - source_batch_id: batch_023
+          validation_rule: INVALID_DEVICE_TYPE
+
+        - source_batch_id: batch_024
+          validation_rule: MISSING_PRODUCT_ID
+
+        - source_batch_id: batch_025
+          validation_rule: MISSING_PRODUCT_ID
+
+        - source_batch_id: batch_026
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_027
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_028
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_029
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_030
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_031
+          validation_rule: MISSING_PAGE_URL
+
+        - source_batch_id: batch_032
+          validation_rule: MISSING_PAGE_URL
+
+        - source_batch_id: batch_033
+          validation_rule: MISSING_PAGE_URL
+
+        - source_batch_id: batch_034
+          validation_rule: INVALID_REFERRER
+
+        - source_batch_id: batch_035
+          validation_rule: INVALID_REFERRER
+
+        - source_batch_id: batch_036
+          validation_rule: INVALID_REFERRER
+
+        - source_batch_id: batch_044
+          validation_rule: DUPLICATE_EVENT_ID
+
+        - source_batch_id: batch_045
+          validation_rule: DUPLICATE_EVENT_ID
+
+        - source_batch_id: batch_046
+          validation_rule: DUPLICATE_EVENT_ID
+
+        - source_batch_id: batch_047
+          validation_rule: DUPLICATE_EVENT_ID
+
+        - source_batch_id: batch_050
+          validation_rule: INVALID_PRODUCT_ID
+
+        - source_batch_id: batch_051
+          validation_rule: DUPLICATE_EVENT_ID
+
+        - source_batch_id: batch_052
+          validation_rule: MISSING_SESSION_ID
+
+        - source_batch_id: batch_053
+          validation_rule: CUSTOMER_NOT_FOUND
+
+        - source_batch_id: batch_054
+          validation_rule: PRODUCT_NOT_FOUND

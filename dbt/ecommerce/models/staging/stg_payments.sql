@@ -1,4 +1,3 @@
-
 {{ config(
     materialized='view',
     schema='staging',
@@ -8,37 +7,14 @@
 WITH extracted AS (
 
     SELECT
-        TRIM(RAW_PAYLOAD:payment_id::STRING) AS payment_id,
 
-        TRIM(RAW_PAYLOAD:order_id::STRING) AS order_id,
-
-        TRY_TO_NUMBER(
-            RAW_PAYLOAD:customer_id::STRING
-        ) AS customer_id,
-
-        TRY_TO_DECIMAL(
-            RAW_PAYLOAD:amount::STRING,
-            18, 2
-        ) AS amount,
-
-        UPPER(TRIM(RAW_PAYLOAD:currency::STRING))
-            AS currency,
-
-        LOWER(TRIM(RAW_PAYLOAD:payment_method::STRING))
-            AS payment_method,
-
-        UPPER(TRIM(RAW_PAYLOAD:payment_status::STRING))
-            AS payment_status,
-
-        TRY_TO_TIMESTAMP_TZ(
-            RAW_PAYLOAD:transaction_timestamp::STRING
-        ) AS transaction_timestamp,
+        {{ extract_payment_fields() }},
 
         _INGESTED_AT AS ingested_at,
         _SOURCE_SYSTEM AS source_system,
         _BATCH_ID AS batch_id
 
-    FROM C360_DEV.BRONZE.RAW_PAYMENTS
+    FROM {{ ref('int_effective_payments') }}
 
 ),
 
@@ -59,13 +35,58 @@ deduplicated AS (
 
 ),
 
+order_checked AS (
+
+    SELECT
+        p.*,
+        o.order_id AS known_order_id,
+        oc.customer_id AS known_order_customer_id
+
+    FROM deduplicated p
+
+    LEFT JOIN {{ ref('int_known_orders') }} o
+        ON REGEXP_LIKE(p.order_id, '^[0-9]+$')
+        AND TRY_TO_NUMBER(p.order_id, 38, 0) = o.order_id
+
+    LEFT JOIN {{ ref('int_known_order_customers') }} oc
+        ON o.order_id = oc.order_id
+        AND p.customer_id = oc.customer_id
+
+),
+
+customer_checked AS (
+
+    SELECT
+        p.*,
+        c.customer_id AS known_customer_id
+
+    FROM order_checked p
+
+    LEFT JOIN {{ ref('int_known_customers') }} c
+        ON p.customer_id = c.customer_id
+
+),
+
 validated AS (
+
+    SELECT
+        *,
+        {{ validate_payment() }} AS validation_rule
+
+    FROM customer_checked
+
+),
+
+valid_records AS (
 
     SELECT
         payment_id,
         order_id,
-        customer_id,
-        amount,
+
+        customer_id::NUMBER(38, 0) AS customer_id,
+
+        amount::NUMBER(18, 2) AS amount,
+
         currency,
         payment_method,
         payment_status,
@@ -74,23 +95,10 @@ validated AS (
         source_system,
         batch_id
 
-    FROM deduplicated
+    FROM validated
 
-    WHERE order_id IS NOT NULL
-      AND order_id <> ''
-      AND customer_id > 0
-      AND amount > 0
-      AND currency IN ('INR', 'USD', 'EUR', 'GBP')
-      AND payment_method IS NOT NULL
-      AND payment_method <> ''
-      AND payment_status IN (
-          'PENDING',
-          'SUCCESS',
-          'FAILED',
-          'REFUNDED'
-      )
-      AND transaction_timestamp IS NOT NULL
+    WHERE validation_rule IS NULL
 
 )
 
-SELECT * FROM validated
+SELECT * FROM valid_records

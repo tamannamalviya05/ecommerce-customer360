@@ -1,0 +1,382 @@
+version: 2
+
+unit_tests:
+  - name: test_ad_spend_quarantine_validation
+    model: q_ad_spend_invalid
+
+    given:
+      - input: source('bronze', 'raw_ad_spend')
+        format: sql
+        rows: |
+          WITH base AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "spend_id": "AD001",
+                      "campaign_id": "C001",
+                      "campaign_name": "Summer Campaign",
+                      "channel": "google_ads",
+                      "spend_date": "2026-11-20",
+                      "spend_amount": 500,
+                      "clicks": 50,
+                      "impressions": 1000,
+                      "conversions": 10,
+                      "currency": "INR"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS field_name,
+                  column3::VARCHAR AS field_value,
+                  column4::VARCHAR AS operation
+
+              FROM VALUES
+
+                  ('batch_001', 'spend_id', '"AD001"', 'UPDATE'),
+                  ('batch_002', 'currency', '"USD"', 'UPDATE'),
+
+                  ('batch_003', 'spend_id', NULL, 'DELETE'),
+                  ('batch_004', 'spend_id', '""', 'UPDATE'),
+
+                  ('batch_005', 'campaign_id', NULL, 'DELETE'),
+                  ('batch_006', 'campaign_id', '"   "', 'UPDATE'),
+
+                  ('batch_007', 'spend_amount', '-500', 'UPDATE'),
+                  ('batch_008', 'spend_amount', NULL, 'DELETE'),
+                  ('batch_009', 'spend_amount', '"abc"', 'UPDATE'),
+
+                  ('batch_010', 'clicks', '-50', 'UPDATE'),
+                  ('batch_011', 'impressions', '-1000', 'UPDATE'),
+                  ('batch_012', 'clicks', '1500', 'UPDATE'),
+                  ('batch_013', 'clicks', NULL, 'DELETE'),
+                  ('batch_014', 'impressions', NULL, 'DELETE'),
+                  ('batch_015', 'clicks', '"abc"', 'UPDATE'),
+                  ('batch_016', 'impressions', '"abc"', 'UPDATE'),
+
+                  ('batch_017', 'currency', '"XXX"', 'UPDATE'),
+                  ('batch_018', 'currency', NULL, 'DELETE'),
+
+                  ('batch_019', NULL, NULL, 'ZERO_METRICS'),
+                  ('batch_020', NULL, NULL, 'EQUAL_METRICS'),
+
+                  ('batch_021', 'currency', '"GBP"', 'UPDATE'),
+                  ('batch_022', 'currency', '"inr"', 'UPDATE'),
+                  ('batch_023', 'currency', '" INR "', 'UPDATE'),
+                  ('batch_024', 'currency', '""', 'UPDATE'),
+                  ('batch_025', 'spend_amount', '500.75', 'UPDATE'),
+
+                  ('batch_026', 'campaign_name', NULL, 'DELETE'),
+                  ('batch_027', 'campaign_name', '"   "', 'UPDATE'),
+
+                  ('batch_028', 'channel', NULL, 'DELETE'),
+                  ('batch_029', 'channel', '""', 'UPDATE'),
+
+                  ('batch_030', 'spend_date', '"invalid-date"', 'UPDATE'),
+                  ('batch_031', 'spend_date', NULL, 'DELETE'),
+
+                  ('batch_032', 'clicks', '50.5', 'UPDATE'),
+                  ('batch_033', 'impressions', '1000.5', 'UPDATE'),
+
+                  ('batch_034', 'spend_amount', '-0.001', 'UPDATE'),
+                  ('batch_035', 'spend_amount', '10000000000000000', 'UPDATE'),
+
+                  ('batch_036', 'conversions', NULL, 'DELETE'),
+                  ('batch_037', 'conversions', '-1', 'UPDATE'),
+                  ('batch_038', 'conversions', '10.5', 'UPDATE'),
+                  ('batch_039', 'conversions', '51', 'UPDATE'),
+
+                  ('batch_040', 'conversions', '0', 'UPDATE'),
+                  ('batch_041', 'currency', '" eur "', 'UPDATE'),
+
+                  ('batch_042', 'channel', '"unknown_ads"', 'UPDATE'),
+                  ('batch_043', 'channel', '"facebook_ads"', 'UPDATE'),
+                  ('batch_044', 'channel', '"instagram_ads"', 'UPDATE'),
+                  ('batch_045', 'channel', '"youtube_ads"', 'UPDATE'),
+                  ('batch_046', 'channel', '" GOOGLE_ADS "', 'UPDATE'),
+                  ('batch_047', 'channel', '"Facebook_Ads"', 'UPDATE'),
+                  ('batch_048', 'channel', '123', 'UPDATE'),
+                  ('batch_049', 'channel', 'true', 'UPDATE'),
+                  ('batch_050', 'channel', '"   "', 'UPDATE'),
+
+                  ('batch_051', 'spend_id', '123', 'UPDATE'),
+                  ('batch_052', 'campaign_id', 'true', 'UPDATE'),
+                  ('batch_053', 'campaign_name', '123', 'UPDATE'),
+
+                  ('batch_054', 'spend_date', '"20261120"', 'UPDATE'),
+                  ('batch_055', 'spend_date', '"2026-2-01"', 'UPDATE'),
+                  ('batch_056', 'spend_date', '"2026-02-30"', 'UPDATE'),
+                  ('batch_057', 'spend_date', '20261120', 'UPDATE'),
+                  ('batch_058', 'spend_date', '" 2026-11-20 "', 'UPDATE'),
+                  ('batch_059', 'spend_date', '"2026-02-28"', 'UPDATE'),
+
+                  ('batch_060', 'currency', '123', 'UPDATE'),
+                  ('batch_061', 'currency', 'true', 'UPDATE'),
+                  ('batch_062', 'spend_amount', '-0.0000000000001', 'UPDATE'),
+                  ('batch_063', 'clicks', '50.0000000000001', 'UPDATE'),
+                  ('batch_064', 'impressions', '1000.0000000000001', 'UPDATE'),
+                  ('batch_065', 'conversions', '10.0000000000001', 'UPDATE'),
+                  ('batch_066', 'spend_amount', '"9999999999999999.9949999999999"', 'UPDATE'),
+                  ('batch_067', 'spend_amount', '"9999999999999999.995"', 'UPDATE'),
+                  ('batch_068', 'spend_amount', '500.755', 'UPDATE'),
+                  ('batch_069', 'spend_amount', '"-1e-40"', 'UPDATE'),
+                  ('batch_070', 'clicks', '"5.00000000000001e1"', 'UPDATE'),
+                  ('batch_071', 'clicks', '"5e1"', 'UPDATE'),
+                  ('batch_072', 'spend_amount', '"-0.000"', 'UPDATE'),
+                  ('batch_073', 'impressions', '"100000000000000000000000000"', 'UPDATE'),
+                  ('batch_074', 'impressions', '"99999999999999999999999999"', 'UPDATE'),
+                  ('batch_075', 'spend_amount', '"NaN"', 'UPDATE'),
+                  ('batch_076', 'spend_amount', '"Infinity"', 'UPDATE'),
+                  ('batch_077', 'spend_amount', 'true', 'UPDATE'),
+                  ('batch_078', 'clicks', 'true', 'UPDATE'),
+                  ('batch_079', 'conversions', '"-1e-40"', 'UPDATE')
+
+          ),
+
+          generated AS (
+
+              SELECT
+
+                  CASE
+
+                      WHEN operation = 'DELETE'
+                          THEN OBJECT_DELETE(
+                              payload::OBJECT,
+                              field_name
+                          )
+
+                      WHEN operation = 'ZERO_METRICS'
+                          THEN OBJECT_CONSTRUCT(
+                              'spend_id', 'AD019',
+                              'campaign_id', 'C019',
+                              'campaign_name', 'Zero Campaign',
+                              'channel', 'google_ads',
+                              'spend_date', '2026-11-20',
+                              'spend_amount', 0,
+                              'clicks', 0,
+                              'impressions', 0,
+                              'conversions', 0,
+                              'currency', 'INR'
+                          )
+
+                      WHEN operation = 'EQUAL_METRICS'
+                          THEN OBJECT_CONSTRUCT(
+                              'spend_id', 'AD020',
+                              'campaign_id', 'C020',
+                              'campaign_name', 'Equal Campaign',
+                              'channel', 'google_ads',
+                              'spend_date', '2026-11-20',
+                              'spend_amount', 500,
+                              'clicks', 100,
+                              'impressions', 100,
+                              'conversions', 100,
+                              'currency', 'EUR'
+                          )
+
+                      ELSE OBJECT_INSERT(
+                          payload::OBJECT,
+                          field_name,
+                          PARSE_JSON(field_value),
+                          TRUE
+                      )
+
+                  END AS raw_payload,
+
+                  batch_id
+
+              FROM base
+              CROSS JOIN test_cases
+
+          )
+
+          SELECT
+              raw_payload::VARIANT AS RAW_PAYLOAD,
+              batch_id::VARCHAR AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'ad_spend_api'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM generated
+
+    expect:
+      rows:
+
+        - source_batch_id: batch_003
+          validation_rule: MISSING_SPEND_ID
+
+        - source_batch_id: batch_004
+          validation_rule: MISSING_SPEND_ID
+
+        - source_batch_id: batch_005
+          validation_rule: MISSING_CAMPAIGN_ID
+
+        - source_batch_id: batch_006
+          validation_rule: MISSING_CAMPAIGN_ID
+
+        - source_batch_id: batch_007
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_008
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_009
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_010
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_024
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_026
+          validation_rule: MISSING_CAMPAIGN_NAME
+
+        - source_batch_id: batch_027
+          validation_rule: MISSING_CAMPAIGN_NAME
+
+        - source_batch_id: batch_028
+          validation_rule: MISSING_CHANNEL
+
+        - source_batch_id: batch_029
+          validation_rule: MISSING_CHANNEL
+
+        - source_batch_id: batch_030
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_031
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_032
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_033
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_034
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_035
+          validation_rule: SPEND_AMOUNT_OUT_OF_RANGE
+
+        - source_batch_id: batch_036
+          validation_rule: INVALID_CONVERSIONS
+
+        - source_batch_id: batch_037
+          validation_rule: INVALID_CONVERSIONS
+
+        - source_batch_id: batch_038
+          validation_rule: INVALID_CONVERSIONS
+
+        - source_batch_id: batch_039
+          validation_rule: INVALID_CONVERSIONS
+
+        - source_batch_id: batch_042
+          validation_rule: INVALID_CHANNEL
+
+        - source_batch_id: batch_048
+          validation_rule: MISSING_CHANNEL
+
+        - source_batch_id: batch_049
+          validation_rule: MISSING_CHANNEL
+
+        - source_batch_id: batch_050
+          validation_rule: MISSING_CHANNEL
+
+        - source_batch_id: batch_051
+          validation_rule: MISSING_SPEND_ID
+
+        - source_batch_id: batch_052
+          validation_rule: MISSING_CAMPAIGN_ID
+
+        - source_batch_id: batch_053
+          validation_rule: MISSING_CAMPAIGN_NAME
+
+        - source_batch_id: batch_054
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_055
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_056
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_057
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_058
+          validation_rule: INVALID_SPEND_DATE
+
+        - source_batch_id: batch_060
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_061
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_062
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_063
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_064
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_065
+          validation_rule: INVALID_CONVERSIONS
+
+        - source_batch_id: batch_067
+          validation_rule: SPEND_AMOUNT_OUT_OF_RANGE
+
+        - source_batch_id: batch_069
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_070
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_073
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_075
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_076
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_077
+          validation_rule: NEGATIVE_SPEND
+
+        - source_batch_id: batch_078
+          validation_rule: INVALID_CLICKS
+
+        - source_batch_id: batch_079
+          validation_rule: INVALID_CONVERSIONS

@@ -1,4 +1,3 @@
-
 {{ config(
     materialized='view',
     schema='staging',
@@ -8,42 +7,13 @@
 WITH extracted AS (
 
     SELECT
-        TRIM(RAW_PAYLOAD:spend_id::STRING) AS spend_id,
-
-        TRIM(RAW_PAYLOAD:campaign_id::STRING) AS campaign_id,
-
-        TRIM(RAW_PAYLOAD:campaign_name::STRING) AS campaign_name,
-
-        LOWER(TRIM(RAW_PAYLOAD:channel::STRING)) AS channel,
-
-        TRY_TO_DATE(
-            RAW_PAYLOAD:spend_date::STRING
-        ) AS spend_date,
-
-        TRY_TO_DECIMAL(
-            RAW_PAYLOAD:spend_amount::STRING,
-            18, 2
-        ) AS spend_amount,
-
-        UPPER(TRIM(RAW_PAYLOAD:currency::STRING)) AS currency,
-
-        TRY_TO_NUMBER(
-            RAW_PAYLOAD:impressions::STRING
-        ) AS impressions,
-
-        TRY_TO_NUMBER(
-            RAW_PAYLOAD:clicks::STRING
-        ) AS clicks,
-
-        TRY_TO_NUMBER(
-            RAW_PAYLOAD:conversions::STRING
-        ) AS conversions,
+        {{ extract_ad_spend_fields() }},
 
         _INGESTED_AT AS ingested_at,
         _SOURCE_SYSTEM AS source_system,
         _BATCH_ID AS batch_id
 
-    FROM C360_DEV.BRONZE.RAW_AD_SPEND
+    FROM {{ ref('int_effective_ad_spend') }}
 
 ),
 
@@ -66,27 +36,39 @@ deduplicated AS (
 
 validated AS (
 
-    SELECT *
+    SELECT
+        *,
+        {{ validate_ad_spend() }} AS validation_rule
+
     FROM deduplicated
 
-    WHERE campaign_id IS NOT NULL
-      AND campaign_id <> ''
-      AND campaign_name IS NOT NULL
-      AND campaign_name <> ''
-      AND channel IS NOT NULL
-      AND channel <> ''
-      AND spend_date IS NOT NULL
-      AND spend_amount >= 0
-      AND currency IN ('INR', 'USD', 'EUR', 'GBP')
-      AND impressions >= 0
-      AND clicks >= 0
-      AND conversions >= 0
-      AND impressions = FLOOR(impressions)
-      AND clicks = FLOOR(clicks)
-      AND conversions = FLOOR(conversions)
-      AND clicks <= impressions
-      AND conversions <= clicks
+),
+
+valid_records AS (
+
+    SELECT
+        spend_id,
+        campaign_id,
+        campaign_name,
+        channel,
+        spend_date,
+
+        spend_amount::NUMBER(18, 2) AS spend_amount,
+
+        currency,
+
+        impressions::NUMBER(38, 0) AS impressions,
+        clicks::NUMBER(38, 0) AS clicks,
+        conversions::NUMBER(38, 0) AS conversions,
+
+        ingested_at,
+        source_system,
+        batch_id
+
+    FROM validated
+
+    WHERE validation_rule IS NULL
 
 )
 
-SELECT * FROM validated
+SELECT * FROM valid_records

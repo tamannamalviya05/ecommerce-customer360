@@ -1,4 +1,3 @@
-
 {{ config(
     materialized='view',
     schema='staging',
@@ -8,87 +7,66 @@
 WITH extracted AS (
 
     SELECT
-        TRIM(RAW_PAYLOAD:product_id::STRING)
-            AS product_id,
 
-        TRIM(RAW_PAYLOAD:sku::STRING)
-            AS sku,
-
-        TRIM(RAW_PAYLOAD:product_name::STRING)
-            AS product_name,
-
-        TRIM(RAW_PAYLOAD:vendor_id::STRING)
-            AS vendor_id,
-
-        TRIM(RAW_PAYLOAD:brand::STRING)
-            AS brand,
-
-        TRIM(RAW_PAYLOAD:category::STRING)
-            AS category,
-
-        UPPER(TRIM(RAW_PAYLOAD:currency::STRING))
-            AS currency,
-
-        TRY_TO_DECIMAL(
-            RAW_PAYLOAD:list_price::STRING,
-            18, 2
-        ) AS list_price,
-
-        TRY_TO_NUMBER(
-            RAW_PAYLOAD:stock_quantity::STRING
-        ) AS stock_quantity,
-
-        TRY_TO_TIMESTAMP_TZ(
-            RAW_PAYLOAD:updated_at::STRING
-        ) AS updated_at,
+        {{ extract_vendor_catalog_fields() }},
 
         _INGESTED_AT AS ingested_at,
         _SOURCE_SYSTEM AS source_system,
-        _BATCH_ID AS batch_id
+        _BATCH_ID AS batch_id,
+        _REPLAY_BATCH_ID AS replay_batch_id
 
-    FROM C360_DEV.BRONZE.RAW_VENDOR_CATALOG
+    FROM {{ ref('int_effective_vendor_catalog') }}
+
+),
+
+validated AS (
+
+    SELECT
+        *,
+        {{ validate_vendor_catalog() }}
+            AS validation_rule
+
+    FROM extracted
+
+),
+
+valid_records AS (
+
+    SELECT *
+    FROM validated
+
+    WHERE validation_rule IS NULL
 
 ),
 
 deduplicated AS (
 
     SELECT *
-    FROM extracted
-
-    WHERE product_id IS NOT NULL
-      AND product_id <> ''
+    FROM valid_records
 
     QUALIFY ROW_NUMBER() OVER (
-        PARTITION BY product_id
+        PARTITION BY product_id, batch_id
         ORDER BY
             updated_at DESC NULLS LAST,
-            ingested_at DESC NULLS LAST,
-            batch_id DESC NULLS LAST
+            ingested_at DESC NULLS LAST
     ) = 1
-
-),
-
-validated AS (
-
-    SELECT *
-    FROM deduplicated
-
-    WHERE sku IS NOT NULL
-      AND sku <> ''
-      AND product_name IS NOT NULL
-      AND product_name <> ''
-      AND vendor_id IS NOT NULL
-      AND vendor_id <> ''
-      AND brand IS NOT NULL
-      AND brand <> ''
-      AND category IS NOT NULL
-      AND category <> ''
-      AND currency IN ('INR', 'USD', 'EUR', 'GBP')
-      AND list_price > 0
-      AND stock_quantity >= 0
-      AND stock_quantity = FLOOR(stock_quantity)
-      AND updated_at IS NOT NULL
 
 )
 
-SELECT * FROM validated
+SELECT
+    product_id,
+    sku,
+    product_name,
+    vendor_id,
+    brand,
+    category,
+    currency,
+    list_price::NUMBER(18, 2) AS list_price,
+    stock_quantity::NUMBER(38, 0) AS stock_quantity,
+    updated_at,
+    ingested_at,
+    source_system,
+    batch_id,
+    replay_batch_id
+
+FROM deduplicated

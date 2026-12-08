@@ -47,20 +47,20 @@ models:
      - name: ORDER_STATUS
        data_tests:
         - not_null
-     
+
      - name: TOTAL_AMOUNT
        data_tests:
         - not_null
-     
+
      - name: CREATED_AT
        data_tests:
         - not_null
-     
+
      - name: UPDATED_AT
        data_tests:
         - not_null
 
-  
+
   - name: stg_order_items
     description: "Cleaned and deduplicated order items from MySQL CDC."
 
@@ -97,7 +97,7 @@ models:
       - name: UPDATED_AT
         data_tests:
           - not_null
-  
+
   - name: stg_payments
     description: "Cleaned and deduplicated payment API records."
 
@@ -135,9 +135,10 @@ models:
         data_tests:
           - not_null
 
- 
+
+
   - name: stg_clickstream
-    description: "Cleaned and deduplicated Kafka clickstream events."
+    description: "Validated Kafka clickstream events with unique event IDs and conditional product validation."
 
     columns:
       - name: EVENT_ID
@@ -152,6 +153,9 @@ models:
       - name: CUSTOMER_ID
         data_tests:
           - not_null
+
+      - name: PRODUCT_ID
+        description: "Required for product-related events and nullable for other events."
 
       - name: EVENT_TYPE
         data_tests:
@@ -170,6 +174,10 @@ models:
         data_tests:
           - not_null
 
+      - name: PAGE_URL
+        data_tests:
+          - not_null
+
       - name: DEVICE_TYPE
         data_tests:
           - not_null
@@ -179,20 +187,43 @@ models:
                   - desktop
                   - mobile
                   - tablet
-  
+
+      - name: REFERRER
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - direct
+                  - google
+                  - facebook
+                  - email
+                  - instagram
+
+      - name: INGESTED_AT
+        data_tests:
+          - not_null
+
+      - name: SOURCE_SYSTEM
+        data_tests:
+          - not_null
+
+      - name: BATCH_ID
+        data_tests:
+          - not_null
+
+
 
   - name: stg_vendor_catalog
-    description: "Cleaned and deduplicated vendor product catalog."
+    description: "Validated vendor product catalog preserving historical product versions across source batches."
 
     columns:
       - name: PRODUCT_ID
         data_tests:
-          - unique
           - not_null
 
       - name: SKU
         data_tests:
-          - unique
           - not_null
 
       - name: PRODUCT_NAME
@@ -214,6 +245,13 @@ models:
       - name: CURRENCY
         data_tests:
           - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - INR
+                  - USD
+                  - EUR
+                  - GBP
 
       - name: LIST_PRICE
         data_tests:
@@ -226,7 +264,19 @@ models:
       - name: UPDATED_AT
         data_tests:
           - not_null
-  
+
+      - name: BATCH_ID
+        data_tests:
+          - not_null
+
+      - name: INGESTED_AT
+        data_tests:
+          - not_null
+
+      - name: SOURCE_SYSTEM
+        data_tests:
+          - not_null
+
 
   - name: stg_ad_spend
     description: "Cleaned and deduplicated advertising spend records."
@@ -272,7 +322,7 @@ models:
       - name: CONVERSIONS
         data_tests:
           - not_null
-  
+
   - name: stg_fx_rates
     description: "Validated and deduplicated historical FX rates."
 

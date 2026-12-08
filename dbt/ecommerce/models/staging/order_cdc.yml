@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: int_order_cdc_history
+    description: Validated and replay-aware Orders CDC history.
+
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+
+      - name: cdc_event_id
+        data_tests:
+          - not_null
+          - unique
+
+      - name: cdc_operation
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['c', 'u', 'r', 'd']
+
+      - name: is_deleted
+        data_tests:
+          - not_null
+
+      - name: kafka_topic
+        data_tests:
+          - not_null
+
+      - name: kafka_partition
+        data_tests:
+          - not_null
+
+      - name: kafka_offset
+        data_tests:
+          - not_null
+
+      - name: is_replayed
+        data_tests:
+          - not_null

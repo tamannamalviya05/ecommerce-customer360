@@ -1,0 +1,650 @@
+{
+  "version": 2,
+  "unit_tests": [
+    {
+      "name": "test_fx_authorized_replay",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "quarantine_replay",
+            "_REPLAY_BATCH_ID": "replay_correction_001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_resolved_replay",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'RESOLVED'::VARCHAR AS STATUS, 'replay_correction_001'::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'RESOLVED'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "quarantine_replay",
+            "_REPLAY_BATCH_ID": "replay_correction_001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_missing_correction",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT NULL::VARCHAR AS CORRECTION_ID, NULL::VARCHAR AS QUARANTINE_ID, NULL::VARCHAR AS QUARANTINE_KEY, NULL::VARCHAR AS SOURCE_TABLE, NULL::VARCHAR AS SOURCE_RECORD_ID, NULL::VARCHAR AS SOURCE_BATCH_ID, NULL::VARIANT AS ORIGINAL_PAYLOAD, NULL::VARIANT AS CORRECTED_PAYLOAD, NULL::VARCHAR AS STATUS, NULL::VARCHAR AS REPROCESS_BATCH_ID WHERE FALSE"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_missing_quarantine",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT NULL::VARCHAR AS QUARANTINE_ID, NULL::VARCHAR AS QUARANTINE_KEY, NULL::VARCHAR AS SOURCE_TABLE, NULL::VARCHAR AS SOURCE_RECORD_ID, NULL::VARCHAR AS SOURCE_BATCH_ID, NULL::VARIANT AS RAW_PAYLOAD, NULL::VARCHAR AS STATUS WHERE FALSE"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_duplicate_replay",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY\nUNION ALL\nSELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_002'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_duplicate_original",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID\nUNION ALL\nSELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          },
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_wrong_source_batch",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'wrong_batch'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_payload_mismatch",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 100, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_rejected_correction",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'REJECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_rejected_quarantine",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'REJECTED'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_invalid_corrected_rate",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -10, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -10, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_valid_currency_change",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"EUR\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"EUR\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_valid_date_change",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-17\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-17\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_valid_original_replacement",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"EUR\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"EUR\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_existing_business_key_collision",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID\nUNION ALL\nSELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 94.25, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_002'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          },
+          {
+            "_BATCH_ID": "batch_002",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_invalid_replay_source",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'unknown_source'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_invalid_replay_batch",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'wrong_replay_batch'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "test_fx_multiple_business_key_replays",
+      "model": "int_effective_fx_rates",
+      "given": [
+        {
+          "input": "source('bronze', 'raw_fx_rates')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_001'::VARCHAR AS _BATCH_ID\nUNION ALL\nSELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM, 'batch_002'::VARCHAR AS _BATCH_ID"
+        },
+        {
+          "input": "source('bronze', 'replayed_records')",
+          "format": "sql",
+          "rows": "SELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_001'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, 'replay_001'::VARCHAR AS REPLAY_ID, 'correction_001'::VARCHAR AS CORRECTION_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY\nUNION ALL\nSELECT PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, '2026-11-25 11:00:00 +00:00'::TIMESTAMP_TZ AS _INGESTED_AT, 'quarantine_replay'::VARCHAR AS _SOURCE_SYSTEM, 'replay_correction_002'::VARCHAR AS _BATCH_ID, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_002'::VARCHAR AS SOURCE_BATCH_ID, 'replay_002'::VARCHAR AS REPLAY_ID, 'correction_002'::VARCHAR AS CORRECTION_ID, 'key_002'::VARCHAR AS QUARANTINE_KEY"
+        },
+        {
+          "input": "source('quarantine', 'quarantine_corrections')",
+          "format": "sql",
+          "rows": "SELECT 'correction_001'::VARCHAR AS CORRECTION_ID, 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID\nUNION ALL\nSELECT 'correction_002'::VARCHAR AS CORRECTION_ID, 'quarantine_002'::VARCHAR AS QUARANTINE_ID, 'key_002'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_002'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS ORIGINAL_PAYLOAD, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": 93.93, \"rate_date\": \"2026-11-16\"}') AS CORRECTED_PAYLOAD, 'CORRECTED'::VARCHAR AS STATUS, NULL::VARCHAR::VARCHAR AS REPROCESS_BATCH_ID"
+        },
+        {
+          "input": "source('quarantine', 'quarantined_records')",
+          "format": "sql",
+          "rows": "SELECT 'quarantine_001'::VARCHAR AS QUARANTINE_ID, 'key_001'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_001'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS\nUNION ALL\nSELECT 'quarantine_002'::VARCHAR AS QUARANTINE_ID, 'key_002'::VARCHAR AS QUARANTINE_KEY, 'RAW_FX_RATES'::VARCHAR AS SOURCE_TABLE, 'USD_INR_2026-11-16'::VARCHAR AS SOURCE_RECORD_ID, 'batch_002'::VARCHAR AS SOURCE_BATCH_ID, PARSE_JSON('{\"base_currency\": \"USD\", \"quote_currency\": \"INR\", \"exchange_rate\": -93.93, \"rate_date\": \"2026-11-16\"}') AS RAW_PAYLOAD, 'PENDING'::VARCHAR AS STATUS"
+        }
+      ],
+      "expect": {
+        "rows": [
+          {
+            "_BATCH_ID": "batch_001",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          },
+          {
+            "_BATCH_ID": "batch_002",
+            "_SOURCE_SYSTEM": "frankfurter_api",
+            "_REPLAY_BATCH_ID": null
+          }
+        ]
+      }
+    }
+  ]
+}

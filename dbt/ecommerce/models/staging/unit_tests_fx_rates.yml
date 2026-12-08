@@ -1,0 +1,85 @@
+version: 2
+
+unit_tests:
+  - name: test_fx_rates_staging_validation_and_deduplication
+    model: stg_fx_rates
+
+    given:
+      - input: ref('int_effective_fx_rates')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::TIMESTAMP_TZ AS _INGESTED_AT,
+              'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM,
+              column3::VARCHAR AS _BATCH_ID,
+              NULL::VARCHAR AS _REPLAY_BATCH_ID
+          FROM VALUES
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_001'
+              ),
+              (
+                  '{"base_currency":" usd ","quote_currency":" inr ","exchange_rate":94.25,"rate_date":"2026-11-16"}',
+                  '2026-11-25 11:00:00 +00:00',
+                  'batch_002'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":95.50,"rate_date":"2026-11-17"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_003'
+              ),
+              (
+                  '{"base_currency":"EUR","quote_currency":"INR","exchange_rate":103.452,"rate_date":"2026-11-16"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_004'
+              ),
+              (
+                  '{"base_currency":"EUR","quote_currency":"INR","exchange_rate":104.25,"rate_date":"2026-11-16"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_004'
+              ),
+              (
+                  '{"base_currency":"GBP","quote_currency":"INR","exchange_rate":-123.97,"rate_date":"2026-11-16"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_005'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"USD","exchange_rate":1,"rate_date":"2026-11-16"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_006'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":-99,"rate_date":"2026-11-16"}',
+                  '2026-11-25 12:00:00 +00:00',
+                  'batch_007'
+              ),
+              (
+                  '{"base_currency":"GBP","quote_currency":"INR","exchange_rate":123.97,"rate_date":"invalid-date"}',
+                  '2026-11-25 10:00:00 +00:00',
+                  'batch_008'
+              )
+
+    expect:
+      rows:
+        - base_currency: USD
+          quote_currency: INR
+          exchange_rate: 94.25
+          rate_date: '2026-11-16'
+          fx_rate_key: 'USD|INR|2026-11-16'
+          batch_id: batch_002
+
+        - base_currency: USD
+          quote_currency: INR
+          exchange_rate: 95.50
+          rate_date: '2026-11-17'
+          fx_rate_key: 'USD|INR|2026-11-17'
+          batch_id: batch_003
+
+        - base_currency: EUR
+          quote_currency: INR
+          exchange_rate: 104.25
+          rate_date: '2026-11-16'
+          fx_rate_key: 'EUR|INR|2026-11-16'
+          batch_id: batch_004

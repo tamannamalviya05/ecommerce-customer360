@@ -1,0 +1,356 @@
+version: 2
+
+unit_tests:
+  - name: test_payments_quarantine_validation
+    model: q_payments_invalid
+
+    given:
+      - input: source('bronze', 'raw_payments')
+        format: sql
+        rows: |
+          WITH base AS (
+
+              SELECT PARSE_JSON(
+                  '{
+                      "payment_id": "PAY001",
+                      "order_id": "101",
+                      "customer_id": 1000001,
+                      "amount": 500,
+                      "currency": "INR",
+                      "payment_method": "upi",
+                      "payment_status": "SUCCESS",
+                      "transaction_timestamp": "2026-11-25T10:00:00+00:00"
+                  }'
+              ) AS payload
+
+          ),
+
+          test_cases AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS operation,
+                  column3::VARCHAR AS field_name,
+                  column4::VARCHAR AS field_value
+
+              FROM VALUES
+
+                  -- Existing validation scenarios
+
+                  ('batch_001', 'UPDATE', 'payment_status', '"SUCCESS"'),
+                  ('batch_002', 'UPDATE', 'payment_status', '"FAILED"'),
+                  ('batch_003', 'UPDATE', 'payment_status', '"PENDING"'),
+                  ('batch_004', 'UPDATE', 'payment_status', '"REFUNDED"'),
+
+                  ('batch_005', 'DELETE', 'payment_id', NULL),
+                  ('batch_006', 'UPDATE', 'payment_id', '""'),
+
+                  ('batch_007', 'DELETE', 'order_id', NULL),
+                  ('batch_008', 'UPDATE', 'order_id', '""'),
+
+                  ('batch_009', 'UPDATE', 'amount', '-500'),
+                  ('batch_010', 'UPDATE', 'amount', '0'),
+                  ('batch_011', 'DELETE', 'amount', NULL),
+                  ('batch_012', 'UPDATE', 'amount', '"abc"'),
+
+                  ('batch_013', 'UPDATE', 'payment_status', '"UNKNOWN"'),
+                  ('batch_014', 'DELETE', 'payment_status', NULL),
+
+                  ('batch_015', 'UPDATE', 'payment_status', '"success"'),
+                  ('batch_016', 'UPDATE', 'payment_status', '" SUCCESS "'),
+
+                  ('batch_017', 'UPDATE', 'payment_id', '"   "'),
+                  ('batch_018', 'UPDATE', 'order_id', '"   "'),
+                  ('batch_019', 'UPDATE', 'payment_status', '""'),
+
+                  ('batch_020', 'UPDATE', 'amount', '500.75'),
+
+                  -- Customer ID validation
+
+                  ('batch_021', 'DELETE', 'customer_id', NULL),
+                  ('batch_022', 'UPDATE', 'customer_id', '0'),
+                  ('batch_023', 'UPDATE', 'customer_id', '-100'),
+                  ('batch_024', 'UPDATE', 'customer_id', '1000001.5'),
+                  ('batch_025', 'UPDATE', 'customer_id', '"abc"'),
+
+                  -- Currency validation
+
+                  ('batch_026', 'DELETE', 'currency', NULL),
+                  ('batch_027', 'UPDATE', 'currency', '"XXX"'),
+                  ('batch_028', 'UPDATE', 'currency', '""'),
+
+                  -- Payment method validation
+
+                  ('batch_029', 'DELETE', 'payment_method', NULL),
+                  ('batch_030', 'UPDATE', 'payment_method', '""'),
+                  ('batch_031', 'UPDATE', 'payment_method', '"   "'),
+
+                  -- Transaction timestamp validation
+
+                  ('batch_032', 'DELETE', 'transaction_timestamp', NULL),
+                  ('batch_033', 'UPDATE', 'transaction_timestamp', '"invalid"'),
+
+                  -- Amount precision validation
+
+                  ('batch_034', 'UPDATE', 'amount', '-0.001'),
+                  ('batch_035', 'UPDATE', 'amount', '0.001'),
+                  ('batch_036', 'UPDATE', 'amount', '10000000000000000'),
+                  ('batch_037', 'UPDATE', 'amount', '9999999999999999.995'),
+
+                                    -- Additional valid scenarios
+
+                  ('batch_038', 'UPDATE', 'currency', '"USD"'),
+                  ('batch_039', 'UPDATE', 'currency', '"EUR"'),
+                  ('batch_040', 'UPDATE', 'currency', '"GBP"'),
+                  ('batch_041', 'UPDATE', 'currency', '" inr "'),
+                  ('batch_042', 'UPDATE', 'payment_method', '" UPI "'),
+                  ('batch_043', 'UPDATE', 'amount', '0.01'),
+                  ('batch_044', 'UPDATE', 'amount', '9999999999999999.99'),
+
+                  -- Order ID format validation
+
+                  ('batch_045', 'UPDATE', 'order_id', '"abc"'),
+                  ('batch_046', 'UPDATE', 'order_id', '"0"'),
+                  ('batch_047', 'UPDATE', 'order_id', '"-101"'),
+                  ('batch_048', 'UPDATE', 'order_id', '"101.5"'),
+                  ('batch_049', 'UPDATE', 'order_id', '"1e2"'),
+                  ('batch_050', 'UPDATE', 'order_id', '"999999999999999999999999999999999999999"'),
+                  ('batch_051', 'UPDATE', 'order_id', '"101abc"'),
+
+                  -- Order referential integrity
+
+                  ('batch_052', 'UPDATE', 'order_id', '"999999"'),
+                  ('batch_053', 'UPDATE', 'order_id', '"101"'),
+                  ('batch_054', 'UPDATE', 'order_id', '" 101 "'),
+                  ('batch_055', 'UPDATE', 'order_id', '"102"'),
+                  ('batch_056', 'UPDATE', 'order_id', '101'),
+                  ('batch_057', 'UPDATE', 'order_id', '"000101"'),
+                  ('batch_058', 'UPDATE', 'customer_id', '1000002'),
+                  ('batch_059', 'UPDATE', 'customer_id', '9999999'),
+                  ('batch_060', 'UPDATE', 'customer_id', '1000001'),
+                  ('batch_061', 'UPDATE', 'customer_id', '"1000001"'),
+                  ('batch_062', 'UPDATE', 'customer_id', '0'),
+                  ('batch_063', 'UPDATE', 'customer_id', '-1'),
+                  ('batch_064', 'UPDATE', 'customer_id', '1000001.5'),
+
+                -- Independent customer referential integrity
+
+                  ('batch_065', 'UPDATE', 'customer_id', '8888888'),
+                  ('batch_066', 'UPDATE', 'customer_id', '1000003')
+          ),
+
+          generated AS (
+
+              SELECT
+
+                  CASE
+
+                      WHEN operation = 'DELETE'
+                          THEN OBJECT_DELETE(
+                              payload::OBJECT,
+                              field_name
+                          )
+
+                      ELSE OBJECT_INSERT(
+                          payload::OBJECT,
+                          field_name,
+                          PARSE_JSON(field_value),
+                          TRUE
+                      )
+
+                  END AS raw_payload,
+
+                  batch_id
+
+              FROM base
+              CROSS JOIN test_cases
+
+          )
+
+          SELECT
+              raw_payload::VARIANT AS RAW_PAYLOAD,
+
+              batch_id::VARCHAR AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'payment_api'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM generated
+
+      - input: ref('int_known_orders')
+        rows:
+          - order_id: 101
+          - order_id: 102
+
+      - input: ref('int_known_order_customers')
+        rows:
+          - order_id: 101
+            customer_id: 1000001
+          - order_id: 102
+            customer_id: 1000001
+          - order_id: 101
+            customer_id: 8888888
+          - order_id: 101
+            customer_id: 1000003
+
+      - input: ref('int_known_customers')
+        rows:
+          - customer_id: 1000001
+          - customer_id: 1000002
+          - customer_id: 1000003
+
+    expect:
+      rows:
+
+        # Existing validation rules
+
+        - source_batch_id: batch_005
+          validation_rule: MISSING_PAYMENT_ID
+
+        - source_batch_id: batch_006
+          validation_rule: MISSING_PAYMENT_ID
+
+        - source_batch_id: batch_007
+          validation_rule: MISSING_ORDER_ID
+
+        - source_batch_id: batch_008
+          validation_rule: MISSING_ORDER_ID
+
+        - source_batch_id: batch_009
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_010
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_013
+          validation_rule: UNKNOWN_PAYMENT_STATUS
+
+        - source_batch_id: batch_014
+          validation_rule: UNKNOWN_PAYMENT_STATUS
+
+        - source_batch_id: batch_017
+          validation_rule: MISSING_PAYMENT_ID
+
+        - source_batch_id: batch_018
+          validation_rule: MISSING_ORDER_ID
+
+        - source_batch_id: batch_019
+          validation_rule: UNKNOWN_PAYMENT_STATUS
+
+        # Customer ID validation
+
+        - source_batch_id: batch_021
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_022
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_023
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_024
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_025
+          validation_rule: INVALID_CUSTOMER_ID
+
+        # Currency validation
+
+        - source_batch_id: batch_026
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_027
+          validation_rule: INVALID_CURRENCY
+
+        - source_batch_id: batch_028
+          validation_rule: INVALID_CURRENCY
+
+        # Payment method validation
+
+        - source_batch_id: batch_029
+          validation_rule: MISSING_PAYMENT_METHOD
+
+        - source_batch_id: batch_030
+          validation_rule: MISSING_PAYMENT_METHOD
+
+        - source_batch_id: batch_031
+          validation_rule: MISSING_PAYMENT_METHOD
+
+        # Transaction timestamp validation
+
+        - source_batch_id: batch_032
+          validation_rule: INVALID_TRANSACTION_TIMESTAMP
+
+        - source_batch_id: batch_033
+          validation_rule: INVALID_TRANSACTION_TIMESTAMP
+
+        # Amount precision validation
+
+        - source_batch_id: batch_034
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_035
+          validation_rule: INVALID_AMOUNT
+
+        - source_batch_id: batch_036
+          validation_rule: AMOUNT_OUT_OF_RANGE
+
+        - source_batch_id: batch_037
+          validation_rule: AMOUNT_OUT_OF_RANGE
+
+              # Order ID format validation
+
+        - source_batch_id: batch_045
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_046
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_047
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_048
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_049
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_050
+          validation_rule: INVALID_ORDER_ID
+
+        - source_batch_id: batch_051
+          validation_rule: INVALID_ORDER_ID
+
+        # Order referential integrity
+
+        - source_batch_id: batch_052
+          validation_rule: ORDER_NOT_FOUND
+
+        - source_batch_id: batch_058
+          validation_rule: CUSTOMER_MISMATCH
+
+        - source_batch_id: batch_059
+          validation_rule: CUSTOMER_MISMATCH
+
+        - source_batch_id: batch_062
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_063
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_064
+          validation_rule: INVALID_CUSTOMER_ID
+
+
+        # Independent customer referential integrity
+
+        - source_batch_id: batch_065
+          validation_rule: CUSTOMER_NOT_FOUND

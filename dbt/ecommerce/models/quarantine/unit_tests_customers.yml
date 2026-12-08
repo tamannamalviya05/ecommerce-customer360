@@ -1,0 +1,311 @@
+
+version: 2
+
+unit_tests:
+  - name: test_customer_quarantine_validation
+    model: q_customers_invalid
+
+    given:
+      - input: source('bronze', 'raw_cdc_customers')
+        format: sql
+        rows: |
+          WITH base AS (
+
+              SELECT PARSE_JSON(
+                  '{"customer_id":1,
+                    "first_name":"John",
+                    "last_name":"Smith",
+                    "email":"john@example.com",
+                    "city":"Ahmedabad",
+                    "country":"India",
+                    "created_at":"2026-11-01T10:00:00+00:00",
+                    "updated_at":"2026-11-02T10:00:00+00:00"}'
+              ) AS customer_data
+
+          ),
+
+          scenarios AS (
+
+              SELECT
+                  column1::VARCHAR AS batch_id,
+                  column2::VARCHAR AS cdc_operation,
+                  PARSE_JSON(column3) AS overrides
+
+              FROM VALUES
+                  ('batch_001', 'c', '{}'),
+                  ('batch_002', 'u', '{}'),
+                  ('batch_003', 'r', '{}'),
+                  ('batch_004', 'd', '{}'),
+
+                  ('batch_005', 'x', '{}'),
+                  ('batch_006', 'c', '{"customer_id":null}'),
+                  ('batch_007', 'c', '{"customer_id":-7}'),
+                  ('batch_008', 'c', '{"customer_id":"abc"}'),
+                  ('batch_009', 'c', '{"first_name":null}'),
+                  ('batch_010', 'c', '{"last_name":""}'),
+                  ('batch_011', 'c', '{"email":"invalid-email"}'),
+                  ('batch_012', 'c', '{"email":null}'),
+
+                  ('batch_013', 'c', '{"customer_id":0}'),
+                  ('batch_014', 'c', '{"customer_id":1.5}'),
+                  ('batch_015', 'c', '{"first_name":"   "}'),
+                  ('batch_016', 'u', '{"last_name":null}'),
+                  ('batch_017', 'r', '{"email":"   "}'),
+
+                  ('batch_018', 'c', '{"created_at":null}'),
+                  ('batch_019', 'c', '{"created_at":"invalid"}'),
+                  ('batch_020', 'u', '{"updated_at":null}'),
+                  ('batch_021', 'u', '{"updated_at":"invalid"}'),
+                  ('batch_022', 'c', '{"updated_at":"2026-10-01T10:00:00+00:00"}'),
+
+                  ('batch_023', 'd', '{"customer_id":null}'),
+                  ('batch_024', 'd', '{"customer_id":-1}'),
+                  ('batch_025', 'd', '{"customer_id":2.5}'),
+
+                  ('batch_026', 'd', '{"first_name":null,"last_name":null,"email":null,"created_at":null,"updated_at":null}'),
+                  ('batch_027', 'c', '{"first_name":" John ","last_name":" Smith ","email":" JOHN@EXAMPLE.COM "}'),
+                  ('batch_028', 'c', '{"city":null,"country":null}'),
+                  ('batch_029', 'u', '{"updated_at":"2026-11-01T10:00:00+00:00"}'),
+
+                  ('batch_030', NULL, '{}'),
+                  ('batch_031', '', '{}'),
+                  ('batch_032', 'c', '{"customer_id":true}'),
+                  ('batch_033', 'c', '{"email":""}'),
+                  ('batch_034', 'c', '{"first_name":"","email":"invalid"}'),
+                  ('batch_035', 'c', '{"customer_id":-1,"first_name":""}'),
+                  ('batch_036', 'x', '{"customer_id":-1}'),
+                  ('batch_037', 'r', '{"customer_id":"1001"}')
+
+          ),
+
+          merged AS (
+
+              SELECT
+                  s.batch_id,
+                  s.cdc_operation,
+
+                  OBJECT_AGG(
+                      f.key,
+                      CASE
+                          WHEN GET(s.overrides, f.key) IS NOT NULL
+                              THEN GET(s.overrides, f.key)
+                          ELSE f.value
+                      END
+                  ) AS customer_data
+
+              FROM scenarios s
+              CROSS JOIN base b,
+              LATERAL FLATTEN(
+                  INPUT => b.customer_data
+              ) f
+
+              GROUP BY
+                  s.batch_id,
+                  s.cdc_operation
+
+          )
+
+          SELECT
+
+              OBJECT_CONSTRUCT_KEEP_NULL(
+                  'payload',
+                  OBJECT_CONSTRUCT_KEEP_NULL(
+                      'op', cdc_operation,
+                      'before',
+                          IFF(
+                              cdc_operation = 'd',
+                              customer_data,
+                              NULL
+                          ),
+                      'after',
+                          IFF(
+                              cdc_operation = 'd',
+                              NULL,
+                              customer_data
+                          )
+                  )
+              )::VARIANT AS RAW_PAYLOAD,
+
+              batch_id AS _BATCH_ID,
+
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'mysql_cdc'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM merged
+
+      - input: ref('int_customer_cdc_conflicts')
+        rows: []
+
+    expect:
+      rows:
+        - source_batch_id: batch_005
+          validation_rule: INVALID_CDC_OPERATION
+
+        - source_batch_id: batch_006
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_007
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_008
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_009
+          validation_rule: MISSING_CUSTOMER_NAME
+
+        - source_batch_id: batch_010
+          validation_rule: MISSING_CUSTOMER_NAME
+
+        - source_batch_id: batch_011
+          validation_rule: INVALID_EMAIL
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_EMAIL
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_015
+          validation_rule: MISSING_CUSTOMER_NAME
+
+        - source_batch_id: batch_016
+          validation_rule: MISSING_CUSTOMER_NAME
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_EMAIL
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_CREATED_AT
+
+        - source_batch_id: batch_019
+          validation_rule: INVALID_CREATED_AT
+
+        - source_batch_id: batch_020
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_021
+          validation_rule: INVALID_UPDATED_AT
+
+        - source_batch_id: batch_022
+          validation_rule: INVALID_TIMESTAMP_SEQUENCE
+
+        - source_batch_id: batch_023
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_024
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_025
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_030
+          validation_rule: INVALID_CDC_OPERATION
+
+        - source_batch_id: batch_031
+          validation_rule: INVALID_CDC_OPERATION
+
+        - source_batch_id: batch_032
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_033
+          validation_rule: INVALID_EMAIL
+
+        - source_batch_id: batch_034
+          validation_rule: MISSING_CUSTOMER_NAME
+
+        - source_batch_id: batch_035
+          validation_rule: INVALID_CUSTOMER_ID
+
+        - source_batch_id: batch_036
+          validation_rule: INVALID_CDC_OPERATION
+
+  - name: test_customer_cdc_conflict_quarantine
+    model: q_customers_invalid
+
+    given:
+      - input: source('bronze', 'raw_cdc_customers')
+        format: sql
+        rows: |
+          WITH events AS (
+
+              SELECT
+                  column1::NUMBER AS customer_id,
+                  column2::VARCHAR AS first_name,
+                  column3::NUMBER AS kafka_offset
+
+              FROM VALUES
+                  (1, 'John', 1),
+                  (1, 'Jonathan', 1),
+                  (2, 'Jane', 2),
+                  (3, '', 3),
+                  (3, 'David', 3),
+                  (4, '', 4),
+                  (5, 'Alice', 5)
+
+          )
+
+          SELECT
+              OBJECT_CONSTRUCT(
+                  'payload',
+                  OBJECT_CONSTRUCT(
+                      'op', 'c',
+                      'after',
+                      OBJECT_CONSTRUCT(
+                          'customer_id', customer_id,
+                          'first_name', first_name,
+                          'last_name', 'Smith',
+                          'email', 'customer@example.com',
+                          'city', 'Ahmedabad',
+                          'country', 'India',
+                          'created_at',
+                              '2026-11-01T10:00:00+00:00',
+                          'updated_at',
+                              '2026-11-02T10:00:00+00:00'
+                      )
+                  )
+              )::VARIANT AS RAW_PAYLOAD,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || kafka_offset::VARCHAR AS _BATCH_ID,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+
+              'mysql_debezium'::VARCHAR AS _SOURCE_SYSTEM
+
+          FROM events
+
+      - input: ref('int_customer_cdc_conflicts')
+        rows:
+          - cdc_event_id: ecommerce.ecommerce.customers-0-1
+            distinct_payload_count: 2
+
+          - cdc_event_id: ecommerce.ecommerce.customers-0-3
+            distinct_payload_count: 2
+
+    expect:
+      rows:
+        - source_record_id: '1'
+          source_batch_id: ecommerce.ecommerce.customers-0-1
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_record_id: '1'
+          source_batch_id: ecommerce.ecommerce.customers-0-1
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_record_id: '3'
+          source_batch_id: ecommerce.ecommerce.customers-0-3
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_record_id: '3'
+          source_batch_id: ecommerce.ecommerce.customers-0-3
+          validation_rule: CONFLICTING_CDC_EVENT_ID
+
+        - source_record_id: '4'
+          source_batch_id: ecommerce.ecommerce.customers-0-4
+          validation_rule: MISSING_CUSTOMER_NAME

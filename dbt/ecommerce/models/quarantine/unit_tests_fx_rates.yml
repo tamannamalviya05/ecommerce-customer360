@@ -1,0 +1,234 @@
+version: 2
+
+unit_tests:
+  - name: test_fx_rates_quarantine_validation
+    model: q_fx_rates_invalid
+
+    given:
+      - input: source('bronze', 'raw_fx_rates')
+        format: sql
+        rows: |
+          SELECT
+              PARSE_JSON(column1) AS RAW_PAYLOAD,
+              column2::VARCHAR AS _BATCH_ID,
+              '2026-11-25 10:00:00 +00:00'::TIMESTAMP_TZ
+                  AS _INGESTED_AT,
+              'frankfurter_api'::VARCHAR AS _SOURCE_SYSTEM
+          FROM VALUES
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_001'
+              ),
+              (
+                  '{"base_currency":"EUR","quote_currency":"INR","exchange_rate":103.452,"rate_date":"2026-11-16"}',
+                  'batch_002'
+              ),
+              (
+                  '{"base_currency":"GBP","quote_currency":"INR","exchange_rate":123.97,"rate_date":"2026-11-16"}',
+                  'batch_003'
+              ),
+              (
+                  '{"quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_004'
+              ),
+              (
+                  '{"base_currency":"","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_005'
+              ),
+              (
+                  '{"base_currency":"USD","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_006'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"   ","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_007'
+              ),
+              (
+                  '{"base_currency":"US","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_008'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INDIA","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_009'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"USD","exchange_rate":1,"rate_date":"2026-11-16"}',
+                  'batch_010'
+              ),
+              (
+                  '{"base_currency":"usd","quote_currency":"USD","exchange_rate":1,"rate_date":"2026-11-16"}',
+                  'batch_011'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":-93.93,"rate_date":"2026-11-16"}',
+                  'batch_012'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":0,"rate_date":"2026-11-16"}',
+                  'batch_013'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","rate_date":"2026-11-16"}',
+                  'batch_014'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":"abc","rate_date":"2026-11-16"}',
+                  'batch_015'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93}',
+                  'batch_016'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93,"rate_date":"invalid-date"}',
+                  'batch_017'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-02-30"}',
+                  'batch_018'
+              ),
+              (
+                  '{"base_currency":"usd","quote_currency":"inr","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_019'
+              ),
+              (
+                  '{"base_currency":"INR","quote_currency":"USD","exchange_rate":0.010646,"rate_date":"2026-11-16"}',
+                  'batch_020'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":94.25,"rate_date":"2026-11-17"}',
+                  'batch_021'
+              ),
+              (
+                  '{"base_currency":"   ","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_022'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"IN","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_023'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":0.000001,"rate_date":"2026-11-16"}',
+                  'batch_024'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.93,"rate_date":""}',
+                  'batch_025'
+              ),
+                            (
+                  '{"base_currency":"U1D","quote_currency":"INR","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_026'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"IN1","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_027'
+              ),
+              (
+                  '{"base_currency":" USD ","quote_currency":"usd","exchange_rate":1,"rate_date":"2026-11-16"}',
+                  'batch_028'
+              ),
+              (
+                  '{"base_currency":" usd ","quote_currency":" inr ","exchange_rate":93.93,"rate_date":"2026-11-16"}',
+                  'batch_029'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":0.00000001,"rate_date":"2026-11-16"}',
+                  'batch_030'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":0.000000001,"rate_date":"2026-11-16"}',
+                  'batch_031'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":1000000000000,"rate_date":"2026-11-16"}',
+                  'batch_032'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":null,"rate_date":"2026-11-16"}',
+                  'batch_033'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":true,"rate_date":"2026-11-16"}',
+                  'batch_034'
+              ),
+              (
+                  '{"base_currency":"USD","quote_currency":"INR","exchange_rate":93.12345678,"rate_date":"2026-11-16"}',
+                  'batch_035'
+              )
+
+    expect:
+      rows:
+        - source_batch_id: batch_004
+          validation_rule: MISSING_BASE_CURRENCY
+
+        - source_batch_id: batch_005
+          validation_rule: MISSING_BASE_CURRENCY
+
+        - source_batch_id: batch_006
+          validation_rule: MISSING_QUOTE_CURRENCY
+
+        - source_batch_id: batch_007
+          validation_rule: MISSING_QUOTE_CURRENCY
+
+        - source_batch_id: batch_008
+          validation_rule: INVALID_CURRENCY_CODE_LENGTH
+
+        - source_batch_id: batch_009
+          validation_rule: INVALID_CURRENCY_CODE_LENGTH
+
+        - source_batch_id: batch_010
+          validation_rule: SAME_BASE_AND_QUOTE_CURRENCY
+
+        - source_batch_id: batch_011
+          validation_rule: SAME_BASE_AND_QUOTE_CURRENCY
+
+        - source_batch_id: batch_012
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_013
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_014
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_015
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_016
+          validation_rule: INVALID_RATE_DATE
+
+        - source_batch_id: batch_017
+          validation_rule: INVALID_RATE_DATE
+
+        - source_batch_id: batch_018
+          validation_rule: INVALID_RATE_DATE
+
+        - source_batch_id: batch_022
+          validation_rule: MISSING_BASE_CURRENCY
+
+        - source_batch_id: batch_023
+          validation_rule: INVALID_CURRENCY_CODE_LENGTH
+
+        - source_batch_id: batch_025
+          validation_rule: INVALID_RATE_DATE
+
+        - source_batch_id: batch_026
+          validation_rule: INVALID_CURRENCY_CODE
+
+        - source_batch_id: batch_027
+          validation_rule: INVALID_CURRENCY_CODE
+
+        - source_batch_id: batch_028
+          validation_rule: SAME_BASE_AND_QUOTE_CURRENCY
+
+        - source_batch_id: batch_031
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_032
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_033
+          validation_rule: INVALID_EXCHANGE_RATE
+
+        - source_batch_id: batch_034
+          validation_rule: INVALID_EXCHANGE_RATE

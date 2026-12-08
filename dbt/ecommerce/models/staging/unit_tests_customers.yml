@@ -1,0 +1,186 @@
+
+version: 2
+
+unit_tests:
+  - name: test_customer_latest_state_selection
+    model: stg_customers
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        format: sql
+        rows: |
+          SELECT
+              column1::NUMBER AS customer_id,
+              column2::VARCHAR AS first_name,
+              'Smith'::VARCHAR AS last_name,
+              'customer@example.com'::VARCHAR AS email,
+              'Ahmedabad'::VARCHAR AS city,
+              'India'::VARCHAR AS country,
+
+              '2026-11-01T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS created_at,
+
+              '2026-11-02T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS updated_at,
+
+              column3::VARCHAR AS cdc_operation,
+              column4::BOOLEAN AS is_deleted,
+              column5::NUMBER AS kafka_offset,
+
+              0::NUMBER AS kafka_partition,
+
+              'ecommerce.ecommerce.customers'::VARCHAR
+                  AS kafka_topic,
+
+              NULL::NUMBER AS source_ts_ns,
+              NULL::VARCHAR AS source_file,
+              NULL::NUMBER AS source_position,
+              NULL::NUMBER AS source_row,
+              NULL::NUMBER AS event_ts_ms,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS ingested_at,
+
+              'mysql_debezium'::VARCHAR AS source_system,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || column5::VARCHAR AS batch_id,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || column5::VARCHAR AS cdc_event_id
+
+          FROM VALUES
+
+              (1, 'John', 'c', FALSE, 1),
+              (1, 'Jonathan', 'u', FALSE, 2),
+
+              (2, 'Jane', 'c', FALSE, 3),
+              (2, 'Jane', 'd', TRUE, 4),
+
+              (3, 'David', 'r', FALSE, 5),
+
+              (4, 'Robert Updated', 'u', FALSE, 7),
+              (4, 'Robert', 'c', FALSE, 6),
+
+              (5, 'Alice', 'c', FALSE, 8),
+              (5, 'Alice Updated', 'u', FALSE, 9),
+              (5, 'Alice Latest', 'u', FALSE, 10),
+
+              (6, 'Emma', 'c', FALSE, 11),
+              (6, 'Emma', 'd', TRUE, 12),
+              (6, 'Emma Recreated', 'c', FALSE, 13),
+
+              (7, 'Daniel', 'c', FALSE, 14),
+
+              (8, 'Michael', 'c', FALSE, 15),
+              (8, 'Michael Updated', 'u', FALSE, 16),
+              (8, 'Michael Updated', 'd', TRUE, 17)
+
+      - input: ref('int_customer_cdc_blocked')
+        rows: []
+
+    expect:
+      rows:
+        - customer_id: 1
+          first_name: Jonathan
+          cdc_operation: u
+
+        - customer_id: 3
+          first_name: David
+          cdc_operation: r
+
+        - customer_id: 4
+          first_name: Robert Updated
+          cdc_operation: u
+
+        - customer_id: 5
+          first_name: Alice Latest
+          cdc_operation: u
+
+        - customer_id: 6
+          first_name: Emma Recreated
+          cdc_operation: c
+
+        - customer_id: 7
+          first_name: Daniel
+          cdc_operation: c
+
+  - name: test_customer_staging_blocked_exclusion
+    model: stg_customers
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        format: sql
+        rows: |
+          SELECT
+              column1::NUMBER AS customer_id,
+              column2::VARCHAR AS first_name,
+              'Smith'::VARCHAR AS last_name,
+              'customer@example.com'::VARCHAR AS email,
+              'Ahmedabad'::VARCHAR AS city,
+              'India'::VARCHAR AS country,
+
+              '2026-11-01T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS created_at,
+
+              '2026-11-02T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS updated_at,
+
+              column3::VARCHAR AS cdc_operation,
+              column4::BOOLEAN AS is_deleted,
+              column5::NUMBER AS kafka_offset,
+
+              0::NUMBER AS kafka_partition,
+
+              'ecommerce.ecommerce.customers'::VARCHAR
+                  AS kafka_topic,
+
+              NULL::NUMBER AS source_ts_ns,
+              NULL::VARCHAR AS source_file,
+              NULL::NUMBER AS source_position,
+              NULL::NUMBER AS source_row,
+              NULL::NUMBER AS event_ts_ms,
+
+              '2026-11-27T10:00:00+00:00'::TIMESTAMP_TZ
+                  AS ingested_at,
+
+              'mysql_debezium'::VARCHAR AS source_system,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || column5::VARCHAR AS batch_id,
+
+              'ecommerce.ecommerce.customers-0-'
+                  || column5::VARCHAR AS cdc_event_id
+
+          FROM VALUES
+              (1, 'John', 'c', FALSE, 1),
+              (1, 'Jonathan', 'u', FALSE, 2),
+
+              (2, 'Jane', 'c', FALSE, 3),
+
+              (3, 'David', 'c', FALSE, 4),
+              (3, 'David Updated', 'u', FALSE, 5),
+
+              (4, 'Alice', 'c', FALSE, 6),
+              (4, 'Alice', 'd', TRUE, 7),
+
+              (5, 'Emma', 'r', FALSE, 8),
+
+              (6, 'Robert', 'c', FALSE, 9)
+
+      - input: ref('int_customer_cdc_blocked')
+        rows:
+          - customer_id: 1
+          - customer_id: 3
+          - customer_id: 6
+          - customer_id: 99
+
+    expect:
+      rows:
+        - customer_id: 2
+          first_name: Jane
+          cdc_operation: c
+
+        - customer_id: 5
+          first_name: Emma
+          cdc_operation: r
