@@ -44,6 +44,7 @@ active_customers AS (
         country,
         created_at,
         updated_at,
+        source_system,
         cdc_operation,
         ingested_at
 
@@ -53,13 +54,13 @@ active_customers AS (
 
         AND NOT EXISTS (
 
-                SELECT 1
+            SELECT 1
 
-                FROM {{ ref('int_customer_cdc_blocked') }} b
+            FROM {{ ref('int_customer_cdc_blocked') }} b
 
-                WHERE b.customer_id = l.customer_id
+            WHERE b.customer_id = l.customer_id
 
-            )
+        )
 
 )
 

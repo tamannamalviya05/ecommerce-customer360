@@ -1,0 +1,385 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_fact_payment_incremental_new_payment
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - &base_payment
+            payment_id: P001
+            order_id: "1001"
+            customer_id: 101
+            amount: 1000
+            currency: INR
+            payment_method: upi
+            payment_status: SUCCESS
+            transaction_timestamp: "2025-01-15 10:00:00 +00:00"
+            ingested_at: "2025-01-15 10:05:00 +00:00"
+            source_system: payments_api
+            batch_id: batch-001
+
+      - input: ref('dim_customer')
+        rows: &base_customers
+          - customer_key: 10001
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_date')
+        rows: &base_dates
+          - date_key: 20250115
+            full_date: "2025-01-15"
+            is_unknown: false
+
+      - input: ref('stg_fx_rates')
+        rows: &base_fx
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: "2025-01-15"
+            exchange_rate: 100
+
+      - input: this
+        rows: []
+
+    expect:
+      rows:
+        - &base_fact
+          payment_key: 90001
+          payment_id: P001
+          order_id: "1001"
+          customer_key: 10001
+          channel_key: -1
+          date_key: 20250115
+          customer_id: 101
+          payment_method: upi
+          payment_status: SUCCESS
+          currency: INR
+          amount: 1000
+          amount_inr: 1000
+          successful_amount: 1000
+          failed_amount: 0
+          pending_amount: 0
+          refund_amount: 0
+          exchange_rate: 100
+          fx_rate_date: "2025-01-15"
+          amount_usd: 10
+          refund_amount_usd: 0
+          fx_mapping_status: MATCHED
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+          payment_date: "2025-01-15"
+          transaction_timestamp: "2025-01-15 10:00:00 +00:00"
+          ingested_at: "2025-01-15 10:05:00 +00:00"
+          source_system: payments_api
+          batch_id: batch-001
+
+
+  - name: test_fact_payment_incremental_status_update
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - *base_payment
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - <<: *base_fact
+            payment_status: PENDING
+            successful_amount: 0
+            pending_amount: 1000
+
+    expect:
+      rows:
+        - payment_id: P001
+          payment_status: SUCCESS
+          amount: 1000
+          successful_amount: 1000
+          pending_amount: 0
+          failed_amount: 0
+          refund_amount: 0
+          amount_usd: 10
+
+
+  - name: test_fact_payment_incremental_refund
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - <<: *base_payment
+            payment_status: REFUNDED
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - payment_id: P001
+          payment_status: REFUNDED
+          amount: 1000
+          successful_amount: 0
+          pending_amount: 0
+          failed_amount: 0
+          refund_amount: 1000
+          amount_usd: 10
+          refund_amount_usd: 10
+
+
+  - name: test_fact_payment_incremental_amount_correction
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - <<: *base_payment
+            amount: 1500
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - payment_id: P001
+          payment_status: SUCCESS
+          amount: 1500
+          amount_inr: 1500
+          successful_amount: 1500
+          refund_amount: 0
+          exchange_rate: 100
+          amount_usd: 15
+
+
+  - name: test_fact_payment_incremental_fx_correction
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - *base_payment
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows:
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: "2025-01-14"
+            exchange_rate: 90
+
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: "2025-01-15"
+            exchange_rate: 125
+
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: "2025-01-16"
+            exchange_rate: 200
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - payment_id: P001
+          amount: 1000
+          amount_inr: 1000
+          successful_amount: 1000
+          exchange_rate: 125
+          amount_usd: 8
+          fx_mapping_status: MATCHED
+
+
+  - name: test_fact_payment_incremental_late_arriving_fx
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - *base_payment
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - <<: *base_fact
+            exchange_rate: null
+            fx_rate_date: null
+            amount_usd: null
+            fx_mapping_status: MISSING_HISTORICAL_FX
+
+    expect:
+      rows:
+        - payment_id: P001
+          amount: 1000
+          exchange_rate: 100
+          amount_usd: 10
+          fx_mapping_status: MATCHED
+
+
+  - name: test_fact_payment_incremental_customer_remapping
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - *base_payment
+
+      - input: ref('dim_customer')
+        rows:
+          - customer_key: 10001
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: "2025-01-10 00:00:00 +00:00"
+            is_deleted: false
+            is_unknown: false
+
+          - customer_key: 10002
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-10 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - payment_id: P001
+          customer_key: 10002
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+          amount: 1000
+          amount_usd: 10
+
+
+  - name: test_fact_payment_incremental_no_changes
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - *base_payment
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: ref('stg_fx_rates')
+        rows: *base_fx
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows: []

@@ -1,0 +1,151 @@
+
+version: 2
+
+models:
+  - name: fact_payment
+    description: >
+      Silver payment fact table with one row per payment event.
+      Includes customer and date dimension mappings, payment
+      status measures, source lineage and historical FX conversion.
+
+    columns:
+
+      - name: payment_key
+        description: Deterministic payment surrogate key.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: payment_id
+        description: Payment business identifier.
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_payments')
+                field: payment_id
+
+      - name: order_id
+        data_tests:
+          - not_null
+
+      - name: customer_id
+        data_tests:
+          - not_null
+
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+      - name: channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
+      - name: payment_method
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - net_banking
+                  - wallet
+                  - debit_card
+                  - credit_card
+                  - upi
+
+      - name: payment_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - SUCCESS
+                  - FAILED
+                  - PENDING
+                  - REFUNDED
+
+      - name: currency
+        data_tests:
+          - not_null
+
+      - name: amount
+        data_tests:
+          - not_null
+
+      - name: successful_amount
+        data_tests:
+          - not_null
+
+      - name: failed_amount
+        data_tests:
+          - not_null
+
+      - name: pending_amount
+        data_tests:
+          - not_null
+
+      - name: refund_amount
+        data_tests:
+          - not_null
+
+      - name: payment_date
+        data_tests:
+          - not_null
+
+      - name: transaction_timestamp
+        data_tests:
+          - not_null
+
+      - name: fx_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - MATCHED
+                  - MISSING_HISTORICAL_FX
+                  - BASE_CURRENCY
+                  - UNSUPPORTED_CURRENCY
+
+      - name: customer_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UNKNOWN
+                  - INFERRED_INITIAL_VERSION
+                  - OBSERVED_TEMPORAL_MATCH
+
+      - name: is_customer_history_inferred
+        data_tests:
+          - not_null
+
+      - name: ingested_at
+        data_tests:
+          - not_null
+
+      - name: source_system
+        data_tests:
+          - not_null
+
+      - name: batch_id
+        data_tests:
+          - not_null

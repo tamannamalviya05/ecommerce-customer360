@@ -1,0 +1,188 @@
+
+version: 2
+
+models:
+
+  - name: fact_clickstream
+
+    description: >
+      Silver clickstream fact table with one row per event.
+      Supports session analytics, conversion, cart abandonment,
+      customer engagement and product recommendations.
+
+    columns:
+
+      - name: clickstream_key
+        data_tests:
+          - not_null
+          - unique
+
+      - name: event_id
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_clickstream')
+                field: event_id
+
+      - name: session_id
+        data_tests:
+          - not_null
+
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+
+      - name: channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+
+      - name: promotion_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_promotion')
+                field: promotion_key
+
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
+      - name: event_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - page_view
+                  - product_view
+                  - add_to_cart
+                  - checkout_started
+                  - purchase
+                  - remove_from_cart
+
+      - name: event_timestamp
+        data_tests:
+          - not_null
+
+      - name: event_date
+        data_tests:
+          - not_null
+
+      - name: device_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - mobile
+                  - desktop
+                  - tablet
+
+      - name: referrer
+        data_tests:
+          - not_null
+
+      - name: is_page_view
+        data_tests:
+          - not_null
+
+      - name: is_product_view
+        data_tests:
+          - not_null
+
+      - name: is_add_to_cart
+        data_tests:
+          - not_null
+
+      - name: is_checkout_started
+        data_tests:
+          - not_null
+
+      - name: is_purchase
+        data_tests:
+          - not_null
+
+      - name: is_remove_from_cart
+        data_tests:
+          - not_null
+
+      - name: event_count
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1]
+                quote: false
+
+      - name: customer_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UNKNOWN
+                  - INFERRED_INITIAL_VERSION
+                  - OBSERVED_TEMPORAL_MATCH
+
+      - name: product_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - NOT_APPLICABLE
+                  - UNKNOWN
+                  - INFERRED_INITIAL_VERSION
+                  - OBSERVED_TEMPORAL_MATCH
+
+      - name: channel_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UNKNOWN
+                  - REFERRER_MATCH
+
+      - name: is_customer_history_inferred
+        data_tests:
+          - not_null
+
+      - name: is_product_history_inferred
+        data_tests:
+          - not_null
+
+      - name: ingested_at
+        data_tests:
+          - not_null
+
+      - name: source_system
+        data_tests:
+          - not_null
+
+      - name: batch_id
+        data_tests:
+          - not_null

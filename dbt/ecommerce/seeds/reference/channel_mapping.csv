@@ -1,0 +1,10 @@
+channel_code,channel_name,platform,channel_type,is_paid
+direct,Direct,Direct,Direct,FALSE
+email,Email,Email,Email,
+google,Google,Google,Search,
+facebook,Facebook,Facebook,Social,
+instagram,Instagram,Instagram,Social,
+google_ads,Google Ads,Google,Paid Advertising,TRUE
+facebook_ads,Facebook Ads,Facebook,Paid Advertising,TRUE
+instagram_ads,Instagram Ads,Instagram,Paid Advertising,TRUE
+youtube_ads,YouTube Ads,YouTube,Paid Advertising,TRUE

@@ -1,0 +1,317 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_fact_order_incremental_new_item
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: &base_orders
+          - order_id: 1001
+            customer_id: 101
+            order_status: COMPLETED
+            created_at: "2025-01-15 10:00:00 +00:00"
+            updated_at: "2025-01-15 10:00:00 +00:00"
+
+      - input: ref('stg_order_items')
+        rows: &base_items
+          - order_item_id: 5001
+            order_id: 1001
+            product_id: 201
+            quantity: 2
+            unit_price: 1000
+            discount_amount: 100
+            tax_amount: 95
+            shipping_amount: 50
+            line_total: 2045
+            created_at: "2025-01-15 10:00:00 +00:00"
+            updated_at: "2025-01-15 10:00:00 +00:00"
+
+      - input: ref('dim_customer')
+        rows: &base_customers
+          - customer_key: 10001
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_product')
+        rows: &base_products
+          - product_key: 20001
+            product_id: 201
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_date')
+        rows: &base_dates
+          - date_key: 20250115
+            full_date: "2025-01-15"
+            is_unknown: false
+
+      - input: this
+        rows: []
+
+    expect:
+      rows:
+        - order_item_id: 5001
+          order_id: 1001
+          customer_key: 10001
+          product_key: 20001
+          date_key: 20250115
+          channel_key: -1
+          promotion_key: -1
+          order_status: COMPLETED
+          quantity: 2
+          unit_price: 1000
+          gross_amount: 2000
+          discount_amount: 100
+          tax_amount: 95
+          shipping_amount: 50
+          net_amount: 1900
+          line_total: 2045
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          product_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+          is_product_history_inferred: false
+
+
+  - name: test_fact_order_incremental_status_update
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: *base_orders
+
+      - input: ref('stg_order_items')
+        rows: *base_items
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - order_item_id: 5001
+            order_id: 1001
+            order_status: PENDING
+            quantity: 2
+            gross_amount: 2000
+            net_amount: 1900
+
+    expect:
+      rows:
+        - order_item_id: 5001
+          order_status: COMPLETED
+          quantity: 2
+          gross_amount: 2000
+          net_amount: 1900
+
+
+  - name: test_fact_order_incremental_financial_correction
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: *base_orders
+
+      - input: ref('stg_order_items')
+        rows:
+          - order_item_id: 5001
+            order_id: 1001
+            product_id: 201
+            quantity: 3
+            unit_price: 1000
+            discount_amount: 200
+            tax_amount: 140
+            shipping_amount: 50
+            line_total: 2990
+            created_at: "2025-01-15 10:00:00 +00:00"
+            updated_at: "2025-01-16 10:00:00 +00:00"
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - order_item_id: 5001
+            order_id: 1001
+            quantity: 2
+            unit_price: 1000
+            gross_amount: 2000
+            discount_amount: 100
+            net_amount: 1900
+            line_total: 2045
+
+    expect:
+      rows:
+        - order_item_id: 5001
+          quantity: 3
+          unit_price: 1000
+          gross_amount: 3000
+          discount_amount: 200
+          tax_amount: 140
+          shipping_amount: 50
+          net_amount: 2800
+          line_total: 2990
+
+
+  - name: test_fact_order_incremental_customer_remapping
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: *base_orders
+
+      - input: ref('stg_order_items')
+        rows: *base_items
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - order_item_id: 5001
+            order_id: 1001
+            customer_key: -1
+            product_key: 20001
+            customer_mapping_status: UNKNOWN
+            is_customer_history_inferred: false
+            net_amount: 1900
+
+    expect:
+      rows:
+        - order_item_id: 5001
+          customer_key: 10001
+          product_key: 20001
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+          net_amount: 1900
+
+
+  - name: test_fact_order_incremental_product_remapping
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: *base_orders
+
+      - input: ref('stg_order_items')
+        rows: *base_items
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows:
+          - product_key: 20001
+            product_id: 201
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: "2025-01-10 00:00:00 +00:00"
+            is_deleted: false
+            is_unknown: false
+
+          - product_key: 20002
+            product_id: 201
+            valid_from: "2025-01-10 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - order_item_id: 5001
+            order_id: 1001
+            customer_key: 10001
+            product_key: 20001
+            net_amount: 1900
+
+    expect:
+      rows:
+        - order_item_id: 5001
+          customer_key: 10001
+          product_key: 20002
+          product_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_product_history_inferred: false
+          net_amount: 1900
+
+
+  - name: test_fact_order_incremental_empty_source
+    model: fact_order
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+
+      - input: ref('stg_orders')
+        rows: []
+
+      - input: ref('stg_order_items')
+        rows: []
+
+      - input: ref('dim_customer')
+        rows: []
+
+      - input: ref('dim_product')
+        rows: []
+
+      - input: ref('dim_date')
+        rows: []
+
+      - input: this
+        rows: []
+
+    expect:
+      rows: []

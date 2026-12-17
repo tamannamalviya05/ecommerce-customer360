@@ -1,0 +1,466 @@
+
+version: 2
+
+unit_tests:
+
+  # TEST 1: New customer arrives
+
+  - name: test_dim_customer_incremental_new_customer
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "test-customer-001"
+            kafka_partition: 0
+            kafka_offset: 100
+
+      - input: this
+        rows: []
+
+    expect:
+      rows:
+        - customer_id: -1
+          city: null
+          is_current: true
+          is_deleted: false
+          is_unknown: true
+
+        - customer_id: 900001
+          city: Ahmedabad
+          is_current: true
+          is_deleted: false
+          is_unknown: false
+
+
+  # TEST 2: Existing customer changes city
+
+  - name: test_dim_customer_incremental_attribute_update
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "test-customer-001"
+            kafka_partition: 0
+            kafka_offset: 100
+
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Surat
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: u
+            is_deleted: false
+            source_ts_ns: 1738404000000000000
+            ingested_at: "2025-02-01 10:00:01 +00:00"
+            batch_id: "test-customer-002"
+            kafka_partition: 0
+            kafka_offset: 101
+
+      - input: this
+        rows:
+          - customer_key: -1
+            customer_id: -1
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: UNKNOWN
+            is_unknown: true
+
+          - customer_key: 101
+            customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            full_name: Test Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            valid_from: "2025-01-01 10:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            record_hash: existing_hash
+            source_event_id: "test-customer-001"
+            is_unknown: false
+
+    expect:
+      rows:
+        - customer_id: 900001
+          city: Ahmedabad
+          is_current: false
+          is_deleted: false
+          valid_to: "2025-02-01 02:00:00 -08:00"
+
+        - customer_id: 900001
+          city: Surat
+          is_current: true
+          is_deleted: false
+          valid_to: null
+
+
+  # TEST 3: Unchanged unknown member
+
+  - name: test_dim_customer_incremental_no_changes
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows: []
+
+      - input: this
+        rows:
+          - customer_key: -1
+            customer_id: -1
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: UNKNOWN
+            is_unknown: true
+
+    expect:
+      rows: []
+
+
+  # TEST 4: Customer deletion
+
+  - name: test_dim_customer_incremental_deletion
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "test-customer-001"
+            kafka_partition: 0
+            kafka_offset: 100
+
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-03-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: d
+            is_deleted: true
+            source_ts_ns: 1740823200000000000
+            ingested_at: "2025-03-01 10:00:01 +00:00"
+            batch_id: "test-customer-003"
+            kafka_partition: 0
+            kafka_offset: 102
+
+      - input: this
+        rows:
+          - customer_key: -1
+            customer_id: -1
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: UNKNOWN
+            is_unknown: true
+
+          - customer_key: 101
+            customer_id: 900001
+            city: Ahmedabad
+            is_current: true
+            is_deleted: false
+            is_unknown: false
+
+    expect:
+      rows:
+        - customer_id: 900001
+          is_current: false
+          is_deleted: false
+          valid_to: "2025-03-01 02:00:00 -08:00"
+
+        - customer_id: 900001
+          is_current: true
+          is_deleted: true
+          valid_to: null
+
+
+
+  - name: test_dim_customer_incremental_late_arrival
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "late-test-001"
+            kafka_partition: 0
+            kafka_offset: 100
+
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Mumbai
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-03-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: u
+            is_deleted: false
+            source_ts_ns: 1740823200000000000
+            ingested_at: "2025-03-01 10:00:01 +00:00"
+            batch_id: "late-test-003"
+            kafka_partition: 0
+            kafka_offset: 101
+
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Surat
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: u
+            is_deleted: false
+            source_ts_ns: 1738404000000000000
+            ingested_at: "2025-04-01 10:00:01 +00:00"
+            batch_id: "late-test-002"
+            kafka_partition: 0
+            kafka_offset: 102
+
+      - input: this
+        rows:
+          - customer_key: -1
+            customer_id: -1
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: UNKNOWN
+            is_unknown: true
+
+          - customer_key: 101
+            customer_id: 900001
+            city: Ahmedabad
+            valid_from: "2025-01-01 02:00:00 -08:00"
+            valid_to: "2025-03-01 02:00:00 -08:00"
+            is_current: false
+            is_deleted: false
+            source_event_id: "late-test-001"
+            is_unknown: false
+
+          - customer_key: 103
+            customer_id: 900001
+            city: Mumbai
+            valid_from: "2025-03-01 02:00:00 -08:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: "late-test-003"
+            is_unknown: false
+
+    
+    expect:
+      rows:
+        - customer_id: 900001
+          city: Ahmedabad
+          valid_from: "2025-01-01 10:00:00 +00:00"
+          valid_to: "2025-02-01 02:00:00 -08:00"
+          is_current: false
+          is_deleted: false
+
+        - customer_id: 900001
+          city: Surat
+          valid_from: "2025-02-01 10:00:00 +00:00"
+          valid_to: "2025-03-01 02:00:00 -08:00"
+          is_current: false
+          is_deleted: false
+
+        - customer_id: 900001
+          city: Mumbai
+          valid_from: "2025-03-01 10:00:00 +00:00"
+          valid_to: null
+          is_current: true
+          is_deleted: false
+
+
+  - name: test_dim_customer_incremental_replay_correction
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "replay-test-001"
+            kafka_partition: 0
+            kafka_offset: 100
+            is_replayed: false
+
+          - customer_id: 900001
+            first_name: Test
+            last_name: Customer
+            email: test@example.com
+            city: Surat
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: u
+            is_deleted: false
+            source_ts_ns: 1738404000000000000
+            ingested_at: "2025-04-01 10:00:01 +00:00"
+            batch_id: "replay-test-002"
+            kafka_partition: 0
+            kafka_offset: 101
+            is_replayed: true
+            replay_batch_id: "correction-batch-001"
+
+      - input: this
+        rows:
+          - customer_key: -1
+            customer_id: -1
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: UNKNOWN
+            is_unknown: true
+
+          - customer_key: 101
+            customer_id: 900001
+            city: Ahmedabad
+            valid_from: "2025-01-01 10:00:00 +00:00"
+            valid_to: "2025-02-01 02:00:00 -08:00"
+            is_current: false
+            is_deleted: false
+            source_event_id: "replay-test-001"
+            is_unknown: false
+
+          - customer_key: 102
+            customer_id: 900001
+            city: Mumbai
+            valid_from: "2025-02-01 10:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            source_event_id: "replay-test-002"
+            is_unknown: false
+
+    expect:
+      rows:
+        - customer_id: 900001
+          city: Ahmedabad
+          valid_from: "2025-01-01 10:00:00 +00:00"
+          valid_to: "2025-02-01 02:00:00 -08:00"
+          is_current: false
+          is_deleted: false
+          source_event_id: "replay-test-001"
+
+        - customer_id: 900001
+          city: Surat
+          valid_from: "2025-02-01 10:00:00 +00:00"
+          valid_to: null
+          is_current: true
+          is_deleted: false
+          source_event_id: "replay-test-002"

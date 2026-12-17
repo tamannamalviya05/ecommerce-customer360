@@ -1,0 +1,362 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_dim_product_incremental_new_product
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            ingested_at: "2025-01-01 10:01:00 +00:00"
+            batch_id: batch-001
+            source_system: vendor_catalog
+
+      - input: this
+        rows: []
+
+    expect:
+      rows:
+        - product_id: -1
+          sku: UNKNOWN
+          list_price: null
+          is_current: true
+          is_deleted: false
+          is_unknown: true
+
+        - product_id: 900001
+          sku: SKU-001
+          list_price: 50000
+          is_current: true
+          is_deleted: false
+          is_unknown: false
+
+
+  - name: test_dim_product_incremental_price_update
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            ingested_at: "2025-01-01 10:01:00 +00:00"
+            batch_id: batch-001
+            source_system: vendor_catalog
+
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 55000
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            ingested_at: "2025-02-01 10:01:00 +00:00"
+            batch_id: batch-002
+            source_system: vendor_catalog
+
+      - input: this
+        rows:
+          - product_key: -1
+            product_id: -1
+            sku: UNKNOWN
+            product_name: Unknown
+            vendor_id: Unknown
+            brand: Unknown
+            category: Unknown
+            currency: null
+            list_price: null
+            updated_at: null
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            record_hash: null
+            is_unknown: true
+
+          - product_key: 101
+            product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            list_price: 50000
+            is_current: true
+            is_deleted: false
+            is_unknown: false
+
+    expect:
+      rows:
+        - product_id: 900001
+          list_price: 50000
+          is_current: false
+          is_deleted: false
+          is_unknown: false
+
+        - product_id: 900001
+          list_price: 55000
+          is_current: true
+          is_deleted: false
+          is_unknown: false
+
+
+  - name: test_dim_product_incremental_no_changes
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows: []
+
+      - input: this
+        rows:
+          - product_key: -1
+            product_id: -1
+            sku: UNKNOWN
+            product_name: Unknown
+            vendor_id: Unknown
+            brand: Unknown
+            category: Unknown
+            currency: null
+            list_price: null
+            updated_at: null
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            record_hash: null
+            is_unknown: true
+
+    expect:
+      rows: []
+
+
+  - name: test_dim_product_incremental_late_arrival
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            ingested_at: "2025-01-01 10:01:00 +00:00"
+            batch_id: batch-001
+            source_system: vendor_catalog
+
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 60000
+            updated_at: "2025-03-01 10:00:00 +00:00"
+            ingested_at: "2025-03-01 10:01:00 +00:00"
+            batch_id: batch-003
+            source_system: vendor_catalog
+
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 55000
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            ingested_at: "2025-04-01 10:01:00 +00:00"
+            batch_id: batch-002
+            source_system: vendor_catalog
+
+      - input: this
+        rows:
+          - product_key: -1
+            product_id: -1
+            sku: UNKNOWN
+            product_name: Unknown
+            vendor_id: Unknown
+            brand: Unknown
+            category: Unknown
+            currency: null
+            list_price: null
+            updated_at: null
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            record_hash: null
+            is_unknown: true
+
+          - product_key: 101
+            product_id: 900001
+            sku: SKU-001
+            list_price: 50000
+            is_current: false
+            is_deleted: false
+            is_unknown: false
+
+          - product_key: 103
+            product_id: 900001
+            sku: SKU-001
+            list_price: 60000
+            is_current: true
+            is_deleted: false
+            is_unknown: false
+
+    expect:
+      rows:
+        - product_id: 900001
+          list_price: 50000
+          is_current: false
+          is_deleted: false
+
+        - product_id: 900001
+          list_price: 55000
+          is_current: false
+          is_deleted: false
+
+        - product_id: 900001
+          list_price: 60000
+          is_current: true
+          is_deleted: false
+
+
+  - name: test_dim_product_incremental_replay_correction
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: true
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            ingested_at: "2025-01-01 10:01:00 +00:00"
+            batch_id: batch-001
+            source_system: vendor_catalog
+
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 60000
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            ingested_at: "2025-02-01 10:01:00 +00:00"
+            batch_id: batch-002
+            source_system: vendor_catalog
+
+          - product_id: 900001
+            sku: SKU-001
+            product_name: Test Laptop
+            vendor_id: V001
+            brand: TestBrand
+            category: Electronics
+            currency: INR
+            list_price: 55000
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            ingested_at: "2025-04-01 10:01:00 +00:00"
+            batch_id: correction-002
+            source_system: vendor_catalog
+
+      - input: this
+        rows:
+          - product_key: -1
+            product_id: -1
+            sku: UNKNOWN
+            product_name: Unknown
+            vendor_id: Unknown
+            brand: Unknown
+            category: Unknown
+            currency: null
+            list_price: null
+            updated_at: null
+            source_system: SYSTEM
+            valid_from: "1900-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_current: true
+            is_deleted: false
+            record_hash: null
+            is_unknown: true
+
+          - product_key: 101
+            product_id: 900001
+            sku: SKU-001
+            list_price: 50000
+            is_current: false
+            is_deleted: false
+            is_unknown: false
+
+          - product_key: 102
+            product_id: 900001
+            sku: SKU-001
+            list_price: 60000
+            is_current: true
+            is_deleted: false
+            is_unknown: false
+
+    expect:
+      rows:
+        - product_id: 900001
+          list_price: 50000
+          is_current: false
+          is_deleted: false
+
+        - product_id: 900001
+          list_price: 55000
+          is_current: true
+          is_deleted: false

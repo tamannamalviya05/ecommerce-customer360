@@ -1,0 +1,64 @@
+
+version: 2
+
+models:
+  - name: dim_promotion
+    description: >
+      Campaign-based promotion dimension derived from
+      validated advertising spend records.
+      Campaign validity starts at the first observed
+      spend date. Actual campaign end dates and
+      discount definitions are unavailable.
+
+    columns:
+      - name: promotion_key
+        data_tests:
+          - not_null
+          - unique
+
+      - name: promotion_id
+        data_tests:
+          - not_null
+          - unique
+
+      - name: campaign_id
+        description: Source advertising campaign identifier.
+        data_tests:
+          - unique
+
+      - name: promotion_name
+        data_tests:
+          - not_null
+
+      - name: promotion_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AD_CAMPAIGN', 'Unknown']
+
+      - name: discount_type
+        data_tests:
+          - not_null
+
+      - name: channel
+        data_tests:
+          - not_null
+
+      - name: valid_from
+        data_tests:
+          - not_null
+
+      - name: valid_to
+        description: Actual end date when available.
+
+      - name: observed_end_date
+        description: Last observed advertising spend date.
+
+      - name: is_unknown
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false

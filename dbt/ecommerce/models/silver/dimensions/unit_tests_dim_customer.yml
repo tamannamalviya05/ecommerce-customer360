@@ -1,0 +1,234 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_dim_customer_unknown_member
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 1001
+            first_name: Asha
+            last_name: Sharma
+            email: asha@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-100"
+            kafka_partition: 0
+            kafka_offset: 100
+
+    expect:
+      rows:
+        - customer_id: -1
+          first_name: null
+          email: null
+          source_system: SYSTEM
+          is_unknown: true
+          is_current: true
+          is_deleted: false
+
+        - customer_id: 1001
+          first_name: Asha
+          email: asha@example.com
+          source_system: mysql_debezium
+          is_unknown: false
+          is_current: true
+          is_deleted: false
+
+  - name: test_dim_customer_scd2_creates_historical_versions
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 1001
+            first_name: Asha
+            last_name: Sharma
+            email: asha@example.com
+            city: Ahmedabad
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-100"
+            kafka_partition: 0
+            kafka_offset: 100
+
+          - customer_id: 1001
+            first_name: Asha
+            last_name: Sharma
+            email: asha.new@example.com
+            city: Surat
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-02-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: u
+            is_deleted: false
+            source_ts_ns: 1738404000000000000
+            ingested_at: "2025-02-01 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-101"
+            kafka_partition: 0
+            kafka_offset: 101
+
+    expect:
+      rows:
+        - customer_id: -1
+          email: null
+          is_current: true
+          is_deleted: false
+          valid_to: null
+
+        - customer_id: 1001
+          email: asha@example.com
+          is_current: false
+          is_deleted: false
+          valid_to: "2025-02-01 02:00:00 -08:00"
+
+        - customer_id: 1001
+          email: asha.new@example.com
+          is_current: true
+          is_deleted: false
+          valid_to: null
+
+  - name: test_dim_customer_email_normalization
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 1002
+            first_name: Ravi
+            last_name: Patel
+            email: "  RAVI@EXAMPLE.COM  "
+            city: Surat
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-02 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735812000000000000
+            ingested_at: "2025-01-02 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-102"
+            kafka_partition: 0
+            kafka_offset: 102
+
+    expect:
+      rows:
+        - customer_id: -1
+          email: null
+          full_name: null
+          is_current: true
+          is_unknown: true
+
+        - customer_id: 1002
+          email: ravi@example.com
+          full_name: Ravi Patel
+          is_current: true
+          is_unknown: false
+
+  - name: test_dim_customer_empty_source
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows: []
+
+    expect:
+      rows:
+        - customer_id: -1
+          customer_key: -1
+          source_system: SYSTEM
+          is_unknown: true
+          is_current: true
+
+  - name: test_dim_customer_deletion_tombstone
+    model: dim_customer
+
+    overrides:
+      macros:
+        is_incremental: false
+        
+    given:
+      - input: ref('int_customer_cdc_history')
+        rows:
+          - customer_id: 1003
+            first_name: Neha
+            last_name: Shah
+            email: neha@example.com
+            city: Vadodara
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-01-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: c
+            is_deleted: false
+            source_ts_ns: 1735725600000000000
+            ingested_at: "2025-01-01 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-103"
+            kafka_partition: 0
+            kafka_offset: 103
+
+          - customer_id: 1003
+            first_name: Neha
+            last_name: Shah
+            email: neha@example.com
+            city: Vadodara
+            country: India
+            created_at: "2025-01-01 10:00:00 +00:00"
+            updated_at: "2025-03-01 10:00:00 +00:00"
+            source_system: mysql_debezium
+            cdc_operation: d
+            is_deleted: true
+            source_ts_ns: 1740823200000000000
+            ingested_at: "2025-03-01 10:00:01 +00:00"
+            batch_id: "dbserver1-server1-0-104"
+            kafka_partition: 0
+            kafka_offset: 104
+
+    expect:
+      rows:
+        - customer_id: -1
+          is_current: true
+          is_deleted: false
+          valid_to: null
+
+        - customer_id: 1003
+          is_current: false
+          is_deleted: false
+          valid_to: "2025-03-01 02:00:00 -08:00"
+
+        - customer_id: 1003
+          is_current: true
+          is_deleted: true
+          valid_to: null

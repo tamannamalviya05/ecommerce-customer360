@@ -1,0 +1,71 @@
+version: 2
+
+seeds:
+  - name: channel_mapping
+    description: >
+      Controlled reference mapping for known clickstream
+      and advertising channels. The unknown dimension
+      member is generated separately in dim_channel.
+
+    columns:
+      - name: channel_code
+        description: Unique normalized channel business key.
+        data_tests:
+          - not_null
+          - unique
+          - accepted_values:
+              arguments:
+                values:
+                  - direct
+                  - email
+                  - google
+                  - facebook
+                  - instagram
+                  - google_ads
+                  - facebook_ads
+                  - instagram_ads
+                  - youtube_ads
+
+      - name: channel_name
+        description: Human-readable channel name.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: platform
+        description: Platform associated with the channel.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Direct
+                  - Email
+                  - Google
+                  - Facebook
+                  - Instagram
+                  - YouTube
+
+      - name: channel_type
+        description: Business classification of the channel.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Direct
+                  - Email
+                  - Search
+                  - Social
+                  - Paid Advertising
+
+      - name: is_paid
+        description: >
+          TRUE for explicit advertising channels,
+          FALSE for direct traffic, and NULL when
+          paid attribution cannot be determined.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false

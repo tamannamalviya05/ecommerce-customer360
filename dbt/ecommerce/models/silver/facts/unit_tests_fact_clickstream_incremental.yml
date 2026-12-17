@@ -1,0 +1,521 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_fact_clickstream_incremental_new_event
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - &base_event
+            event_id: E001
+            session_id: S001
+            customer_id: 101
+            product_id: 201
+            event_type: product_view
+            event_timestamp: "2025-01-15 10:00:00 +00:00"
+            page_url: "/products/201"
+            device_type: mobile
+            referrer: google
+            ingested_at: "2025-01-15 10:05:00 +00:00"
+            source_system: clickstream
+            batch_id: batch-001
+
+      - input: ref('dim_customer')
+        rows: &base_customers
+          - customer_key: 10001
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_product')
+        rows: &base_products
+          - product_key: 20001
+            product_id: 201
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_channel')
+        rows: &base_channels
+          - channel_key: 301
+            channel_code: google
+
+          - channel_key: 302
+            channel_code: facebook
+
+          - channel_key: 303
+            channel_code: direct
+
+      - input: ref('dim_date')
+        rows: &base_dates
+          - date_key: 20250115
+            full_date: "2025-01-15"
+            is_unknown: false
+
+      - input: this
+        rows: []
+
+    expect:
+      rows:
+        - &base_fact
+          clickstream_key: 90001
+          event_id: E001
+          session_id: S001
+          customer_key: 10001
+          product_key: 20001
+          channel_key: 301
+          promotion_key: -1
+          date_key: 20250115
+          customer_id: 101
+          product_id: 201
+          event_type: product_view
+          event_timestamp: "2025-01-15 10:00:00 +00:00"
+          event_date: "2025-01-15"
+          page_url: "/products/201"
+          device_type: mobile
+          referrer: google
+          utm_source: null
+          utm_medium: null
+          utm_campaign: null
+          is_page_view: false
+          is_product_view: true
+          is_add_to_cart: false
+          is_checkout_started: false
+          is_purchase: false
+          is_remove_from_cart: false
+          event_count: 1
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          product_mapping_status: OBSERVED_TEMPORAL_MATCH
+          channel_mapping_status: REFERRER_MATCH
+          is_customer_history_inferred: false
+          is_product_history_inferred: false
+          ingested_at: "2025-01-15 10:05:00 +00:00"
+          source_system: clickstream
+          batch_id: batch-001
+
+
+  - name: test_fact_clickstream_incremental_event_type_correction
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - <<: *base_event
+            event_type: add_to_cart
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E001
+          clickstream_key: 90001
+          event_type: add_to_cart
+          is_page_view: false
+          is_product_view: false
+          is_add_to_cart: true
+          is_checkout_started: false
+          is_purchase: false
+          is_remove_from_cart: false
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_device_correction
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - <<: *base_event
+            device_type: desktop
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E001
+          clickstream_key: 90001
+          device_type: desktop
+          event_type: product_view
+          is_product_view: true
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_referrer_correction
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - <<: *base_event
+            referrer: " Facebook "
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E001
+          clickstream_key: 90001
+          channel_key: 302
+          referrer: " Facebook "
+          channel_mapping_status: REFERRER_MATCH
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_customer_remapping
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+      - input: ref('dim_customer')
+        rows:
+          - customer_key: 10001
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: "2025-01-10 00:00:00 +00:00"
+            is_deleted: false
+            is_unknown: false
+
+          - customer_key: 10002
+            customer_id: 101
+            created_at: "2024-01-01 00:00:00 +00:00"
+            valid_from: "2025-01-10 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E001
+          clickstream_key: 90001
+          customer_key: 10002
+          product_key: 20001
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_product_remapping
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows:
+          - product_key: 20001
+            product_id: 201
+            valid_from: "2025-01-01 00:00:00 +00:00"
+            valid_to: "2025-01-10 00:00:00 +00:00"
+            is_deleted: false
+            is_unknown: false
+
+          - product_key: 20002
+            product_id: 201
+            valid_from: "2025-01-10 00:00:00 +00:00"
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E001
+          clickstream_key: 90001
+          customer_key: 10001
+          product_key: 20002
+          product_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_product_history_inferred: false
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_late_arriving_event
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+          - <<: *base_event
+            event_id: E002
+            event_timestamp: "2024-12-20 09:00:00 +00:00"
+            ingested_at: "2025-02-01 10:00:00 +00:00"
+            batch_id: batch-002
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows:
+          - date_key: 20250115
+            full_date: "2025-01-15"
+            is_unknown: false
+
+          - date_key: 20241220
+            full_date: "2024-12-20"
+            is_unknown: false
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows:
+        - event_id: E002
+          session_id: S001
+          customer_key: 10001
+          product_key: 20001
+          date_key: 20241220
+          event_date: "2024-12-20"
+          customer_mapping_status: INFERRED_INITIAL_VERSION
+          product_mapping_status: INFERRED_INITIAL_VERSION
+          is_customer_history_inferred: true
+          is_product_history_inferred: true
+          event_count: 1
+          batch_id: batch-002
+
+
+  - name: test_fact_clickstream_incremental_product_id_correction
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - <<: *base_fact
+            product_id: null
+            product_key: -1
+            product_mapping_status: NOT_APPLICABLE
+
+    expect:
+      rows:
+        - event_id: E001
+          product_id: 201
+          product_key: 20001
+          product_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_product_history_inferred: false
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_unknown_channel_recovery
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - <<: *base_fact
+            channel_key: -1
+            channel_mapping_status: UNKNOWN
+
+    expect:
+      rows:
+        - event_id: E001
+          channel_key: 301
+          referrer: google
+          channel_mapping_status: REFERRER_MATCH
+          event_count: 1
+
+
+  - name: test_fact_clickstream_incremental_no_changes
+    model: fact_clickstream
+
+    overrides:
+      macros:
+        is_incremental: true
+        generate_surrogate_key: "90001"
+
+    given:
+
+      - input: ref('stg_clickstream')
+        rows:
+          - *base_event
+
+      - input: ref('dim_customer')
+        rows: *base_customers
+
+      - input: ref('dim_product')
+        rows: *base_products
+
+      - input: ref('dim_channel')
+        rows: *base_channels
+
+      - input: ref('dim_date')
+        rows: *base_dates
+
+      - input: this
+        rows:
+          - *base_fact
+
+    expect:
+      rows: []

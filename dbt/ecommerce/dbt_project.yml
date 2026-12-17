@@ -31,3 +31,17 @@ models:
     gold:
       +materialized: table
       +schema: gold
+
+seeds:
+  ecommerce:
+    reference:
+      +schema: silver
+      +quote_columns: false
+
+      channel_mapping:
+        +column_types:
+          channel_code: varchar
+          channel_name: varchar
+          platform: varchar
+          channel_type: varchar
+          is_paid: boolean

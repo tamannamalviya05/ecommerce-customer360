@@ -1,0 +1,148 @@
+
+version: 2
+
+models:
+  - name: fact_order
+    description: >
+      Silver order fact table at one row per active order item.
+      Customer and product keys are resolved using historical
+      SCD Type 2 validity intervals.
+
+    columns:
+      - name: order_key
+        description: Unique surrogate key for the order item.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: order_item_id
+        data_tests:
+          - not_null
+          - unique
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
+      - name: channel_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_channel')
+                field: channel_key
+
+      - name: promotion_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_promotion')
+                field: promotion_key
+
+      - name: customer_id
+
+      - name: product_id
+
+      - name: order_status
+        data_tests:
+          - not_null
+
+      - name: order_created_at
+        data_tests:
+          - not_null
+
+      - name: order_updated_at
+
+      - name: item_created_at
+
+      - name: item_updated_at
+
+      - name: quantity
+        data_tests:
+          - not_null
+
+      - name: unit_price
+        data_tests:
+          - not_null
+
+      - name: gross_amount
+        data_tests:
+          - not_null
+
+      - name: discount_amount
+        data_tests:
+          - not_null
+
+      - name: tax_amount
+        data_tests:
+          - not_null
+
+      - name: shipping_amount
+        data_tests:
+          - not_null
+
+      - name: net_amount
+        data_tests:
+          - not_null
+
+      - name: line_total
+        data_tests:
+          - not_null
+
+
+      - name: customer_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UNKNOWN
+                  - INFERRED_INITIAL_VERSION
+                  - OBSERVED_TEMPORAL_MATCH
+
+      - name: product_mapping_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UNKNOWN
+                  - INFERRED_INITIAL_VERSION
+                  - OBSERVED_TEMPORAL_MATCH
+
+      - name: is_customer_history_inferred
+        data_tests:
+          - not_null
+
+      - name: is_product_history_inferred
+        data_tests:
+          - not_null

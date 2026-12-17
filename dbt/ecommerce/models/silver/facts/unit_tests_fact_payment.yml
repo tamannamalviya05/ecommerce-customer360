@@ -1,0 +1,165 @@
+
+unit_tests:
+
+  - name: test_fact_payment_measures_and_mapping
+    model: fact_payment
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+
+      - input: ref('stg_payments')
+        rows:
+          - payment_id: P001
+            order_id: '101'
+            customer_id: 1
+            amount: 1000
+            currency: INR
+            payment_method: upi
+            payment_status: SUCCESS
+            transaction_timestamp: '2026-11-17 10:00:00 +00:00'
+
+          - payment_id: P002
+            order_id: '102'
+            customer_id: 1
+            amount: 500
+            currency: INR
+            payment_method: wallet
+            payment_status: REFUNDED
+            transaction_timestamp: '2026-11-16 10:00:00 +00:00'
+
+          - payment_id: P003
+            order_id: '103'
+            customer_id: 1
+            amount: 300
+            currency: INR
+            payment_method: debit_card
+            payment_status: FAILED
+            transaction_timestamp: '2026-10-01 10:00:00 +00:00'
+
+          - payment_id: P004
+            order_id: '104'
+            customer_id: 1
+            amount: 200
+            currency: INR
+            payment_method: credit_card
+            payment_status: PENDING
+            transaction_timestamp: '2025-01-01 10:00:00 +00:00'
+
+      - input: ref('dim_customer')
+        rows:
+          - customer_key: 1001
+            customer_id: 1
+            created_at: '2026-01-01 00:00:00 +00:00'
+            valid_from: '2026-11-11 00:00:00 +00:00'
+            valid_to: null
+            is_deleted: false
+            is_unknown: false
+
+      - input: ref('dim_date')
+        rows:
+          - date_key: 20261117
+            full_date: '2026-11-17'
+            is_unknown: false
+
+          - date_key: 20261116
+            full_date: '2026-11-16'
+            is_unknown: false
+
+          - date_key: 20261001
+            full_date: '2026-10-01'
+            is_unknown: false
+
+          - date_key: 20250101
+            full_date: '2025-01-01'
+            is_unknown: false
+
+      - input: ref('stg_fx_rates')
+        rows:
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: '2026-11-16'
+            exchange_rate: 100
+
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: '2026-11-17'
+            exchange_rate: 125
+
+          - base_currency: USD
+            quote_currency: INR
+            rate_date: '2026-11-18'
+            exchange_rate: 200
+
+    expect:
+      rows:
+
+        - payment_id: P001
+          customer_key: 1001
+          channel_key: -1
+          date_key: 20261117
+          amount_inr: 1000
+          successful_amount: 1000
+          failed_amount: 0
+          pending_amount: 0
+          refund_amount: 0
+          amount_usd: 8
+          refund_amount_usd: 0
+          exchange_rate: 125
+          fx_rate_date: '2026-11-17'
+          fx_mapping_status: MATCHED
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+
+        - payment_id: P002
+          customer_key: 1001
+          channel_key: -1
+          date_key: 20261116
+          amount_inr: 500
+          successful_amount: 0
+          failed_amount: 0
+          pending_amount: 0
+          refund_amount: 500
+          amount_usd: 5
+          refund_amount_usd: 5
+          exchange_rate: 100
+          fx_rate_date: '2026-11-16'
+          fx_mapping_status: MATCHED
+          customer_mapping_status: OBSERVED_TEMPORAL_MATCH
+          is_customer_history_inferred: false
+
+        - payment_id: P003
+          customer_key: 1001
+          channel_key: -1
+          date_key: 20261001
+          amount_inr: 300
+          successful_amount: 0
+          failed_amount: 300
+          pending_amount: 0
+          refund_amount: 0
+          amount_usd: null
+          refund_amount_usd: 0
+          exchange_rate: null
+          fx_rate_date: null
+          fx_mapping_status: MISSING_HISTORICAL_FX
+          customer_mapping_status: INFERRED_INITIAL_VERSION
+          is_customer_history_inferred: true
+
+        - payment_id: P004
+          customer_key: -1
+          channel_key: -1
+          date_key: 20250101
+          amount_inr: 200
+          successful_amount: 0
+          failed_amount: 0
+          pending_amount: 200
+          refund_amount: 0
+          amount_usd: null
+          refund_amount_usd: 0
+          exchange_rate: null
+          fx_rate_date: null
+          fx_mapping_status: MISSING_HISTORICAL_FX
+          customer_mapping_status: UNKNOWN
+          is_customer_history_inferred: false
