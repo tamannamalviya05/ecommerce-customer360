@@ -1,20 +1,15 @@
-
 """Orchestrate the E-commerce medallion data pipeline."""
 
 import logging
-
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.request import urlopen
 
 import pendulum
-
 from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 from airflow.operators.empty import EmptyOperator
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
-
 
 LOGGER = logging.getLogger(__name__)
 
@@ -26,53 +21,38 @@ PROJECT_DIR = Path("/opt/airflow/project")
 # Master DAG configuration
 # ---------------------------------------------------------
 
+
 @dag(
     dag_id="ecommerce_master_pipeline",
-
     description=(
-        "Orchestrate Bronze ingestion, staging validation "
-        "and incremental Silver transformations."
+        "Orchestrate Bronze ingestion, staging validation and incremental Silver transformations."
     ),
-
-    start_date=pendulum.datetime(
-        2026, 11, 1, tz="UTC"
-    ),
-
+    start_date=pendulum.datetime(2026, 11, 1, tz="UTC"),
     schedule=None,
-
     catchup=False,
-
     max_active_runs=1,
-
     max_active_tasks=4,
-
     dagrun_timeout=timedelta(hours=12),
-
     render_template_as_native_obj=True,
-
     default_args={
         "owner": "airflow",
         "retries": 0,
     },
-
     params={
         "environment": Param(
             default="dev",
             type="string",
             enum=["dev"],
         ),
-
         "validation_mode": Param(
             default=True,
             type="boolean",
         ),
-
         "vendor_feed_date": Param(
             default="",
             type="string",
         ),
     },
-
     tags=[
         "ecommerce",
         "master",
@@ -85,9 +65,7 @@ PROJECT_DIR = Path("/opt/airflow/project")
 )
 def ecommerce_master_pipeline():
 
-    start = EmptyOperator(
-        task_id="start"
-    )
+    start = EmptyOperator(task_id="start")
 
     # -----------------------------------------------------
     # Task 1: Validate pipeline configuration
@@ -105,55 +83,31 @@ def ecommerce_master_pipeline():
         vendor_feed_date = params["vendor_feed_date"].strip()
 
         if environment != "dev":
-
-            raise AirflowFailException(
-                "Master pipeline is currently restricted "
-                "to development."
-            )
+            raise AirflowFailException("Master pipeline is currently restricted to development.")
 
         if not isinstance(validation_mode, bool):
-
-            raise AirflowFailException(
-                "validation_mode must be a boolean."
-            )
+            raise AirflowFailException("validation_mode must be a boolean.")
 
         if not validation_mode:
-
             if not vendor_feed_date:
-
-                raise AirflowFailException(
-                    "vendor_feed_date is required "
-                    "for live ingestion."
-                )
+                raise AirflowFailException("vendor_feed_date is required for live ingestion.")
 
             try:
-
-                parsed_date = date.fromisoformat(
-                    vendor_feed_date
-                )
+                parsed_date = date.fromisoformat(vendor_feed_date)
 
             except ValueError as error:
-
-                raise AirflowFailException(
-                    "vendor_feed_date must use YYYY-MM-DD."
-                ) from error
+                raise AirflowFailException("vendor_feed_date must use YYYY-MM-DD.") from error
 
             vendor_file = (
                 PROJECT_DIR
                 / "data"
                 / "vendor"
                 / "feeds"
-                / (
-                    "vendor_catalog_"
-                    f"{parsed_date.isoformat()}.json"
-                )
+                / (f"vendor_catalog_{parsed_date.isoformat()}.json")
             )
 
             if not vendor_file.is_file():
-
-                raise AirflowFailException(
-                    f"Vendor feed not found: {vendor_file}"
-                )
+                raise AirflowFailException(f"Vendor feed not found: {vendor_file}")
 
             LOGGER.info(
                 "Vendor feed validated: %s",
@@ -171,16 +125,9 @@ def ecommerce_master_pipeline():
         )
 
         if validation_mode:
+            LOGGER.info("Bronze API ingestion and physical loading will be bypassed or dry-run.")
 
-            LOGGER.info(
-                "Bronze API ingestion and physical loading "
-                "will be bypassed or dry-run."
-            )
-
-            LOGGER.info(
-                "Staging and Silver will process existing "
-                "Snowflake data normally."
-            )
+            LOGGER.info("Staging and Silver will process existing Snowflake data normally.")
 
         return {
             "environment": environment,
@@ -195,35 +142,21 @@ def ecommerce_master_pipeline():
     # -----------------------------------------------------
 
     trigger_bronze = TriggerDagRunOperator(
-
         task_id="trigger_bronze",
-
         trigger_dag_id="bronze_ingestion",
-
         trigger_run_id="master__{{ run_id }}__bronze",
-
         conf={
             "environment": "{{ params.environment }}",
-
             "confirm_prod": False,
-
             "validation_mode": "{{ params.validation_mode }}",
-
             "vendor_feed_date": "{{ params.vendor_feed_date }}",
         },
-
         wait_for_completion=True,
-
         poke_interval=30,
-
         allowed_states=["success"],
-
         failed_states=["failed"],
-
         reset_dag_run=False,
-
         deferrable=False,
-
         execution_timeout=timedelta(hours=3),
     )
 
@@ -232,31 +165,19 @@ def ecommerce_master_pipeline():
     # -----------------------------------------------------
 
     trigger_staging = TriggerDagRunOperator(
-
         task_id="trigger_staging",
-
         trigger_dag_id="staging_quarantine",
-
         trigger_run_id="master__{{ run_id }}__staging",
-
         conf={
             "environment": "{{ params.environment }}",
-
             "confirm_prod": False,
         },
-
         wait_for_completion=True,
-
         poke_interval=30,
-
         allowed_states=["success"],
-
         failed_states=["failed"],
-
         reset_dag_run=False,
-
         deferrable=False,
-
         execution_timeout=timedelta(hours=3),
     )
 
@@ -265,29 +186,18 @@ def ecommerce_master_pipeline():
     # -----------------------------------------------------
 
     trigger_silver = TriggerDagRunOperator(
-
         task_id="trigger_silver",
-
         trigger_dag_id="silver_transformation",
-
         trigger_run_id="master__{{ run_id }}__silver",
-
         conf={
             "environment": "{{ params.environment }}",
         },
-
         wait_for_completion=True,
-
         poke_interval=30,
-
         allowed_states=["success"],
-
         failed_states=["failed"],
-
         reset_dag_run=False,
-
         deferrable=False,
-
         execution_timeout=timedelta(hours=4),
     )
 
@@ -298,9 +208,7 @@ def ecommerce_master_pipeline():
     @task
     def pipeline_success(config):
 
-        LOGGER.info(
-            "E-commerce master pipeline completed."
-        )
+        LOGGER.info("E-commerce master pipeline completed.")
 
         LOGGER.info(
             "Environment: %s",
@@ -318,10 +226,7 @@ def ecommerce_master_pipeline():
 
         LOGGER.info("Silver DAG: SUCCESS")
 
-        LOGGER.info(
-            "Silver data is ready for downstream "
-            "Gold transformations."
-        )
+        LOGGER.info("Silver data is ready for downstream Gold transformations.")
 
         return {
             "status": "success",
@@ -340,14 +245,7 @@ def ecommerce_master_pipeline():
     # Task dependencies
     # -----------------------------------------------------
 
-    (
-        start
-        >> configuration
-        >> trigger_bronze
-        >> trigger_staging
-        >> trigger_silver
-        >> success
-    )
+    (start >> configuration >> trigger_bronze >> trigger_staging >> trigger_silver >> success)
 
 
 ecommerce_master_pipeline()
