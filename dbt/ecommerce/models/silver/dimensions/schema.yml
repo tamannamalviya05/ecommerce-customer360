@@ -1,0 +1,396 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: >
+      Conformed calendar dimension shared by fact_order,
+      fact_payment and fact_clickstream. Contains one row
+      per calendar date from 2024-01-01 through 2030-12-31,
+      together with one reserved unknown member.
+
+    columns:
+      - name: date_key
+        description: >
+          Deterministic date surrogate key in YYYYMMDD format.
+          The reserved unknown member uses -1.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: full_date
+        description: >
+          Actual calendar date. NULL only for the unknown member.
+        data_tests:
+          - unique
+
+      - name: day_of_month
+        description: Calendar day of the month from 1 to 31.
+
+      - name: day_of_week
+        description: ISO weekday number, Monday 1 through Sunday 7.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
+      - name: day_name
+        description: Full English weekday name.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Monday
+                  - Tuesday
+                  - Wednesday
+                  - Thursday
+                  - Friday
+                  - Saturday
+                  - Sunday
+                  - Unknown
+
+      - name: day_of_year
+        description: Calendar day of the year from 1 to 366.
+
+      - name: week_of_year
+        description: ISO week number from 1 to 53.
+
+      - name: iso_week_year
+        description: ISO week-numbering year.
+
+      - name: month_number
+        description: Calendar month number from 1 to 12.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                quote: false
+
+      - name: month_name
+        description: Full English calendar month name.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - January
+                  - February
+                  - March
+                  - April
+                  - May
+                  - June
+                  - July
+                  - August
+                  - September
+                  - October
+                  - November
+                  - December
+                  - Unknown
+
+      - name: quarter_number
+        description: Calendar quarter from 1 to 4.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+
+      - name: year_number
+        description: Calendar year.
+
+      - name: is_weekend
+        description: TRUE for Saturday and Sunday.
+
+      - name: is_month_start
+        description: TRUE for the first calendar day of a month.
+
+      - name: is_month_end
+        description: TRUE for the last calendar day of a month.
+
+      - name: is_unknown
+        description: TRUE only for the reserved unknown member.
+        data_tests:
+          - not_null
+  - name: dim_channel
+    description: >
+      Conformed channel dimension containing nine known
+      clickstream and advertising channels and one reserved
+      unknown member. Supports consistent channel analysis
+      without assuming unsupported marketing attribution.
+
+    columns:
+      - name: channel_key
+        description: >
+          Deterministic numeric surrogate key generated
+          using the DIM_CHANNEL namespace and channel_code.
+          The reserved unknown member uses -1.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: channel_code
+        description: Unique normalized channel business key.
+        data_tests:
+          - not_null
+          - unique
+          - accepted_values:
+              arguments:
+                values:
+                  - direct
+                  - email
+                  - google
+                  - facebook
+                  - instagram
+                  - google_ads
+                  - facebook_ads
+                  - instagram_ads
+                  - youtube_ads
+                  - unknown
+
+      - name: channel_name
+        description: Human-readable channel name.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: platform
+        description: Platform associated with the channel.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Direct
+                  - Email
+                  - Google
+                  - Facebook
+                  - Instagram
+                  - YouTube
+                  - Unknown
+
+      - name: channel_type
+        description: Business classification of the channel.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Direct
+                  - Email
+                  - Search
+                  - Social
+                  - Paid Advertising
+                  - Unknown
+
+      - name: is_paid
+        description: >
+          TRUE for explicit advertising channels,
+          FALSE for direct traffic, and NULL when
+          paid attribution is unavailable or unknown.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+      - name: source_system
+        description: >
+          Dimension lineage indicator identifying
+          reference seed or system-generated members.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - REFERENCE_SEED
+                  - SYSTEM_GENERATED
+
+
+
+  
+  - name: dim_customer
+    description: >
+      Conformed customer dimension implementing incremental
+      SCD Type 2. Maintains historical customer versions,
+      effective validity intervals, current-version indicators,
+      and tombstone versions for deleted customers.
+
+    columns:
+      - name: customer_key
+        description: >
+          Deterministic surrogate key identifying a specific
+          customer version. The unknown member uses -1.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: customer_id
+        description: Customer natural business key. Multiple versions are permitted.
+        data_tests:
+          - not_null
+
+      - name: first_name
+        description: Customer first name for this historical version.
+
+      - name: last_name
+        description: Customer last name for this historical version.
+
+      - name: full_name
+        description: Customer full name derived from first and last names.
+
+      - name: email
+        description: Normalized lowercase customer email.
+
+      - name: city
+        description: Customer city for this version.
+
+      - name: country
+        description: Customer country for this version.
+
+      - name: created_at
+        description: Original customer creation timestamp.
+
+      - name: updated_at
+        description: Source update timestamp for this version.
+
+      - name: source_system
+        description: Source system responsible for the customer record.
+        data_tests:
+          - not_null
+
+      - name: valid_from
+        description: Timestamp when this customer version became effective.
+        data_tests:
+          - not_null
+
+      - name: valid_to
+        description: Timestamp when this version ceased to be effective.
+
+      - name: is_current
+        description: TRUE for the latest version, including tombstones.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+      - name: is_deleted
+        description: TRUE when this version represents a customer deletion.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+      - name: record_hash
+        description: SHA-256 hash of customer attributes and deletion state.
+
+      - name: source_event_id
+        description: Source CDC event identifier used to identify a version.
+        data_tests:
+          - not_null
+
+      - name: is_unknown
+        description: TRUE only for the reserved unknown customer member.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+
+
+  
+  - name: dim_product
+    description: >
+      Conformed product dimension implementing SCD Type 2.
+      Preserves historical product attributes and prices,
+      effective validity intervals and current-version flags.
+
+    columns:
+      - name: product_key
+        description: Unique surrogate key for each product version.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: product_id
+        description: Product business key. Historical versions are permitted.
+        data_tests:
+          - not_null
+
+      - name: sku
+        description: Product stock keeping unit.
+        data_tests:
+          - not_null
+
+      - name: product_name
+        data_tests:
+          - not_null
+
+      - name: vendor_id
+        data_tests:
+          - not_null
+
+      - name: brand
+        data_tests:
+          - not_null
+
+      - name: category
+        data_tests:
+          - not_null
+
+      - name: currency
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+
+      - name: list_price
+        description: Historical product list price.
+
+      - name: updated_at
+        description: Source timestamp of the product version.
+
+      - name: source_system
+        data_tests:
+          - not_null
+
+      - name: valid_from
+        description: Inclusive start of the product version.
+        data_tests:
+          - not_null
+
+      - name: valid_to
+        description: Exclusive end of the product version.
+
+      - name: is_current
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+      - name: is_deleted
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+      - name: record_hash
+        description: SHA-256 hash of tracked product attributes.
+
+      - name: is_unknown
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false

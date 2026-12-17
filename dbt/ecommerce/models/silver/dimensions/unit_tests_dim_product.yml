@@ -1,0 +1,220 @@
+
+version: 2
+
+unit_tests:
+
+  - name: test_dim_product_unknown_member
+    model: dim_product
+  
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 1001
+            sku: SKU-1001
+            product_name: Laptop
+            vendor_id: VEN001
+            brand: Dell
+            category: Electronics
+            currency: INR
+            updated_at: "2026-01-10 10:00:00 +00:00"
+            ingested_at: "2026-01-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_001
+
+    expect:
+      rows:
+        - product_id: -1
+          sku: UNKNOWN
+          vendor_id: Unknown
+          source_system: SYSTEM
+          is_unknown: true
+
+        - product_id: 1001
+          sku: SKU-1001
+          vendor_id: VEN001
+          source_system: vendor_catalog
+          is_unknown: false
+
+  
+  
+  - name: test_dim_product_scd2_history
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 1001
+            sku: SKU-1001
+            product_name: Laptop
+            vendor_id: VEN001
+            brand: Dell
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2026-01-10 10:00:00 +00:00"
+            ingested_at: "2026-01-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_001
+
+          - product_id: 1001
+            sku: SKU-1001
+            product_name: Laptop
+            vendor_id: VEN001
+            brand: Dell
+            category: Electronics
+            currency: INR
+            list_price: 50000
+            updated_at: "2026-01-20 10:00:00 +00:00"
+            ingested_at: "2026-01-20 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_002
+
+          - product_id: 1001
+            sku: SKU-1001
+            product_name: Laptop
+            vendor_id: VEN001
+            brand: Dell
+            category: Electronics
+            currency: INR
+            list_price: 55000
+            updated_at: "2026-02-10 10:00:00 +00:00"
+            ingested_at: "2026-02-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_003
+
+    
+    expect:
+      rows:
+        - product_id: -1
+          list_price: null
+          valid_from: "1900-01-01 00:00:00 +00:00"
+          valid_to: null
+          is_current: true
+          is_unknown: true
+
+        - product_id: 1001
+          list_price: 50000
+          valid_from: "2026-01-10 10:00:00 +00:00"
+          valid_to: "2026-02-10 10:00:00 +00:00"
+          is_current: false
+          is_unknown: false
+
+        - product_id: 1001
+          list_price: 55000
+          valid_from: "2026-02-10 10:00:00 +00:00"
+          valid_to: null
+          is_current: true
+          is_unknown: false
+
+
+  
+  - name: test_dim_product_latest_ingestion_tiebreaker
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: 1002
+            sku: SKU-1002
+            product_name: Phone - earlier ingestion
+            vendor_id: VEN002
+            brand: Samsung
+            category: Electronics
+            currency: INR
+            updated_at: "2026-02-10 10:00:00 +00:00"
+            ingested_at: "2026-02-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_001
+
+          - product_id: 1002
+            sku: SKU-1002
+            product_name: Phone - later ingestion
+            vendor_id: VEN002
+            brand: Samsung
+            category: Electronics
+            currency: INR
+            updated_at: "2026-02-10 10:00:00 +00:00"
+            ingested_at: "2026-02-10 11:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_002
+
+    expect:
+      rows:
+        - product_id: -1
+          product_name: Unknown
+          is_unknown: true
+
+        - product_id: 1002
+          product_name: Phone - later ingestion
+          is_unknown: false
+
+
+  - name: test_dim_product_empty_source
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: false
+
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows: []
+
+    expect:
+      rows:
+        - product_id: -1
+          product_key: -1
+          source_system: SYSTEM
+          is_unknown: true
+
+  - name: test_dim_product_invalid_product_id_exclusion
+    model: dim_product
+
+    overrides:
+      macros:
+        is_incremental: false
+        
+    given:
+      - input: ref('stg_vendor_catalog')
+        rows:
+          - product_id: -10
+            sku: INVALID-001
+            product_name: Invalid Product
+            vendor_id: VEN001
+            brand: Test
+            category: Electronics
+            currency: INR
+            updated_at: "2026-01-10 10:00:00 +00:00"
+            ingested_at: "2026-01-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_001
+
+          - product_id: 0
+            sku: INVALID-002
+            product_name: Invalid Product
+            vendor_id: VEN001
+            brand: Test
+            category: Electronics
+            currency: INR
+            updated_at: "2026-01-10 10:00:00 +00:00"
+            ingested_at: "2026-01-10 10:05:00 +00:00"
+            source_system: vendor_catalog
+            batch_id: batch_001
+
+    expect:
+      rows:
+        - product_id: -1
+          product_key: -1
+          is_unknown: true

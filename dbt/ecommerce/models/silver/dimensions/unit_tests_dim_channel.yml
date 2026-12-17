@@ -1,0 +1,113 @@
+version: 2
+
+unit_tests:
+  - name: test_dim_channel_paid_channels
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows:
+          - {channel_code: google_ads, channel_name: Google Ads, platform: Google, channel_type: Paid Advertising, is_paid: true}
+          - {channel_code: facebook_ads, channel_name: Facebook Ads, platform: Facebook, channel_type: Paid Advertising, is_paid: true}
+          - {channel_code: instagram_ads, channel_name: Instagram Ads, platform: Instagram, channel_type: Paid Advertising, is_paid: true}
+          - {channel_code: youtube_ads, channel_name: YouTube Ads, platform: YouTube, channel_type: Paid Advertising, is_paid: true}
+
+    expect:
+      rows:
+        - {channel_code: google_ads, channel_type: Paid Advertising, is_paid: true, source_system: REFERENCE_SEED}
+        - {channel_code: facebook_ads, channel_type: Paid Advertising, is_paid: true, source_system: REFERENCE_SEED}
+        - {channel_code: instagram_ads, channel_type: Paid Advertising, is_paid: true, source_system: REFERENCE_SEED}
+        - {channel_code: youtube_ads, channel_type: Paid Advertising, is_paid: true, source_system: REFERENCE_SEED}
+        - {channel_code: unknown, channel_type: Unknown, is_paid: null, source_system: SYSTEM_GENERATED}
+
+  - name: test_dim_channel_direct_channel
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows:
+          - {channel_code: direct, channel_name: Direct, platform: Direct, channel_type: Direct, is_paid: false}
+
+    expect:
+      rows:
+        - {channel_code: direct, channel_name: Direct, platform: Direct, channel_type: Direct, is_paid: false}
+        - {channel_code: unknown, channel_name: Unknown, platform: Unknown, channel_type: Unknown, is_paid: null}
+
+  - name: test_dim_channel_nullable_paid_status
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows:
+          - {channel_code: email, channel_name: Email, platform: Email, channel_type: Email, is_paid: null}
+          - {channel_code: google, channel_name: Google, platform: Google, channel_type: Search, is_paid: null}
+          - {channel_code: facebook, channel_name: Facebook, platform: Facebook, channel_type: Social, is_paid: null}
+          - {channel_code: instagram, channel_name: Instagram, platform: Instagram, channel_type: Social, is_paid: null}
+
+    expect:
+      rows:
+        - {channel_code: email, channel_type: Email, is_paid: null}
+        - {channel_code: google, channel_type: Search, is_paid: null}
+        - {channel_code: facebook, channel_type: Social, is_paid: null}
+        - {channel_code: instagram, channel_type: Social, is_paid: null}
+        - {channel_code: unknown, channel_type: Unknown, is_paid: null}
+
+  - name: test_dim_channel_unknown_member
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows:
+          - {channel_code: direct, channel_name: Direct, platform: Direct, channel_type: Direct, is_paid: false}
+
+    expect:
+      rows:
+        - {channel_code: direct, channel_name: Direct, platform: Direct, channel_type: Direct, is_paid: false, source_system: REFERENCE_SEED}
+        - {channel_code: unknown, channel_name: Unknown, platform: Unknown, channel_type: Unknown, is_paid: null, source_system: SYSTEM_GENERATED}
+
+  - name: test_dim_channel_empty_seed
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows: []
+
+    expect:
+      rows:
+        - channel_key: -1
+          channel_code: unknown
+          channel_name: Unknown
+          platform: Unknown
+          channel_type: Unknown
+          is_paid: null
+          source_system: SYSTEM_GENERATED
+
+  
+  - name: test_dim_channel_deterministic_surrogate_keys
+    model: dim_channel
+
+    given:
+      - input: ref('channel_mapping')
+        rows:
+          - channel_code: direct
+            channel_name: Direct
+            platform: Direct
+            channel_type: Direct
+            is_paid: false
+
+          - channel_code: google_ads
+            channel_name: Google Ads
+            platform: Google
+            channel_type: Paid Advertising
+            is_paid: true
+
+    expect:
+      rows:
+        - channel_code: direct
+          channel_key: "14436368947260632203326438015209145272"
+
+        - channel_code: google_ads
+          channel_key: "12794127914858968699433700150139524659"
+
+        - channel_code: unknown
+          channel_key: "-1"
