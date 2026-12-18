@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: gold_cart_abandonment
+
+    description: >
+      Daily customer-level cart abandonment metrics.
+      One eligible cart is represented by a session
+      containing at least one add-to-cart event.
+      A cart is classified as completed when a purchase
+      event occurs strictly after the first add-to-cart
+      event within the same observed session.
+      Purchase events are used as a completed-order proxy
+      because direct order-to-session linkage is unavailable.
+      Identical timestamps do not qualify as completion.
+      The output grain is one row per customer per cart date.
+
+    columns:
+      - name: customer_id
+        description: Stable customer business identifier.
+        data_tests:
+          - not_null
+
+      - name: kpi_date
+        description: Date of the first cart activity.
+        data_tests:
+          - not_null
+
+      - name: total_carts
+        description: Total eligible cart sessions.
+        data_tests:
+          - not_null
+
+      - name: completed_carts
+        description: >
+          Eligible cart sessions with a purchase event
+          strictly after the first add-to-cart event.
+        data_tests:
+          - not_null
+
+      - name: abandoned_carts
+        description: >
+          Eligible cart sessions without a qualifying
+          subsequent purchase event.
+        data_tests:
+          - not_null
+
+      - name: cart_abandonment_pct
+        description: >
+          Abandoned carts divided by total eligible
+          carts multiplied by 100 and rounded to
+          two decimal places.
+        data_tests:
+          - not_null
