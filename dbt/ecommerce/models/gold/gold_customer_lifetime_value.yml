@@ -1,0 +1,87 @@
+version: 2
+
+models:
+  - name: gold_customer_lifetime_value
+    description: >
+      Latest customer-level heuristic lifetime value snapshot.
+      Estimates customer revenue over a 365-day prediction horizon
+      by annualizing historical eligible net merchandise revenue.
+      The observation window is dynamically derived from Silver order
+      history. Only delivered orders without recorded positive refunds
+      are eligible. Delivered orders without payment records are retained.
+      All current, known, non-deleted customers are included.
+      Customers without eligible purchase history receive a zero estimate.
+      This is a non-ML revenue heuristic, not a profit or discounted
+      cash flow estimate. No currency conversion is applied.
+      The common observation window does not adjust for customer tenure.
+      Current order and refund states are used, so this model does not
+      represent historical point-in-time CLV.
+
+    columns:
+      - name: customer_id
+        description: Stable customer business identifier.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: kpi_date
+        description: Latest order date used as the estimation date.
+        data_tests:
+          - not_null
+
+      - name: observation_start
+        description: Earliest order date in the available Silver history.
+        data_tests:
+          - not_null
+
+      - name: observation_days
+        description: Inclusive number of days in the observation window.
+        data_tests:
+          - not_null
+
+      - name: first_order_date
+        description: First eligible purchase date. Null without purchase history.
+
+      - name: last_order_date
+        description: Latest eligible purchase date. Null without purchase history.
+
+      - name: total_orders
+        description: Total eligible historical orders.
+        data_tests:
+          - not_null
+
+      - name: total_revenue
+        description: Historical eligible net merchandise revenue in source currency.
+        data_tests:
+          - not_null
+
+      - name: aov
+        description: Average eligible order revenue, or zero without eligible orders.
+        data_tests:
+          - not_null
+
+      - name: annual_purchase_frequency
+        description: Estimated annual order frequency based on historical coverage.
+        data_tests:
+          - not_null
+
+      - name: prediction_horizon_days
+        description: Future revenue estimation horizon of 365 days.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [365]
+                quote: false
+
+      - name: has_purchase_history
+        description: Indicates whether the customer has eligible historical orders.
+        data_tests:
+          - not_null
+
+      - name: clv_estimate
+        description: >
+          Estimated 365-day revenue calculated from historical eligible
+          revenue divided by observation days and multiplied by 365.
+        data_tests:
+          - not_null
