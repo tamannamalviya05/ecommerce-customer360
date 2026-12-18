@@ -1,0 +1,46 @@
+version: 2
+
+models:
+  - name: gold_conversion_rate
+
+    description: >
+      Daily customer-level session conversion metrics derived
+      from the Silver clickstream fact. An eligible session is
+      a session with a valid non-empty session identifier.
+      A converted session contains at least one purchase event.
+      Conversion is attributed to the session start date within
+      the same observed session. The model grain is one row
+      per customer_id and kpi_date.
+
+    columns:
+      - name: customer_id
+        description: Stable customer business identifier.
+        data_tests:
+          - not_null
+
+      - name: kpi_date
+        description: Calendar date of the first session event.
+        data_tests:
+          - not_null
+
+      - name: total_sessions
+        description: Total eligible sessions for the customer and date.
+        data_tests:
+          - not_null
+
+      - name: converted_sessions
+        description: Sessions containing at least one purchase event.
+        data_tests:
+          - not_null
+
+      - name: non_converted_sessions
+        description: Eligible sessions without a purchase event.
+        data_tests:
+          - not_null
+
+      - name: conversion_rate_pct
+        description: >
+          Converted sessions divided by total eligible sessions,
+          multiplied by 100 and rounded to two decimal places.
+        data_tests:
+          - not_null
