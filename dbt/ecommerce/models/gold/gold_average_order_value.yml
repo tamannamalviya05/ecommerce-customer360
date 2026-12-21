@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: gold_average_order_value
+    description: >
+      Daily customer-level average order value calculated
+      from delivered orders without recorded positive refunds.
+      Order items are aggregated to order grain before
+      calculating customer-date metrics.
+
+      Revenue uses net merchandise amounts after discounts,
+      excluding tax and shipping.
+
+      Cancelled, returned, shipped, processing and placed
+      orders are excluded. Orders with recorded positive
+      refunds are excluded conservatively.
+
+      Delivered orders without payment records remain eligible.
+      This metric is not a measure of cash collected.
+
+      Revenue is retained in source order currency.
+      No currency conversion is applied because historical
+      FX coverage is incomplete.
+
+    columns:
+      - name: customer_id
+        description: Stable business customer identifier.
+        data_tests:
+          - not_null
+
+      - name: kpi_date
+        description: Date derived from order creation timestamp.
+        data_tests:
+          - not_null
+
+      - name: total_orders
+        description: Number of eligible delivered orders.
+        data_tests:
+          - not_null
+
+      - name: total_revenue
+        description: Total eligible net merchandise revenue.
+        data_tests:
+          - not_null
+
+      - name: aov
+        description: Total eligible revenue divided by eligible orders.
+        data_tests:
+          - not_null

@@ -1,0 +1,115 @@
+version: 2
+
+models:
+  - name: gold_customer_churn_risk
+    description: >
+      Latest customer-level churn risk snapshot using a transparent,
+      non-ML scoring heuristic. Includes all current, known,
+      non-deleted customers.
+
+      Eligible purchases are delivered orders without recorded
+      positive refunds. The estimation date is the latest observed
+      order or clickstream date.
+
+      Purchase recency contributes up to 70 points, purchase
+      frequency up to 20 points, and observed engagement up to
+      10 points. The purchase inactivity threshold is 90 days.
+
+      Customers without eligible purchase history receive a null
+      score and NOT_APPLICABLE risk band.
+
+      Clickstream coverage is limited in the synthetic dataset.
+      Missing observed sessions do not prove customer inactivity.
+      The score is not a calibrated churn probability.
+
+      The model is intended to refresh daily through the Gold DAG.
+
+    columns:
+      - name: customer_id
+        description: Stable customer business identifier.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: kpi_date
+        description: Latest observed order or clickstream date.
+        data_tests:
+          - not_null
+
+      - name: registration_date
+        description: Customer registration date.
+        data_tests:
+          - not_null
+
+      - name: customer_tenure_days
+        description: Days between registration and estimation date.
+        data_tests:
+          - not_null
+
+      - name: last_order_date
+        description: Latest eligible purchase date, nullable.
+
+      - name: last_session_date
+        description: Latest observed session start date, nullable.
+
+      - name: days_since_last_order
+        description: Days since the latest eligible purchase, nullable.
+
+      - name: days_since_last_session
+        description: Days since the latest observed session, nullable.
+
+      - name: orders_last_90_days
+        description: Eligible orders during the inclusive 90-day window.
+        data_tests:
+          - not_null
+
+      - name: sessions_last_30_days
+        description: Observed sessions during the inclusive 30-day window.
+        data_tests:
+          - not_null
+
+      - name: has_purchase_history
+        description: Indicates whether eligible purchase history exists.
+        data_tests:
+          - not_null
+
+      - name: recency_score
+        description: Purchase recency risk component, 0 to 70 points.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 20, 40, 60, 70]
+                quote: false
+
+      - name: frequency_score
+        description: Purchase frequency risk component, 0 to 20 points.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 10, 20]
+                quote: false
+
+      - name: engagement_score
+        description: Observed engagement risk component, 0 or 10 points.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 10]
+                quote: false
+
+      - name: churn_risk_score
+        description: >
+          Sum of recency, frequency and engagement scores.
+          Null for customers without eligible purchase history.
+
+      - name: churn_risk_band
+        description: Rule-based customer churn risk classification.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - LOW
+                  - MEDIUM
+                  - HIGH
+                  - NOT_APPLICABLE

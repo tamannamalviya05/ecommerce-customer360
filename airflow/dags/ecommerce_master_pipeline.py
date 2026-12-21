@@ -13,7 +13,6 @@ from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 
 LOGGER = logging.getLogger(__name__)
 
-
 PROJECT_DIR = Path("/opt/airflow/project")
 
 
@@ -25,7 +24,8 @@ PROJECT_DIR = Path("/opt/airflow/project")
 @dag(
     dag_id="ecommerce_master_pipeline",
     description=(
-        "Orchestrate Bronze ingestion, staging validation and incremental Silver transformations."
+        "Orchestrate Bronze ingestion, staging validation, "
+        "incremental Silver transformations and Gold KPI processing."
     ),
     start_date=pendulum.datetime(2026, 11, 1, tz="UTC"),
     schedule=None,
@@ -60,6 +60,7 @@ PROJECT_DIR = Path("/opt/airflow/project")
         "bronze",
         "staging",
         "silver",
+        "gold",
         "snowflake",
     ],
 )
@@ -127,7 +128,7 @@ def ecommerce_master_pipeline():
         if validation_mode:
             LOGGER.info("Bronze API ingestion and physical loading will be bypassed or dry-run.")
 
-            LOGGER.info("Staging and Silver will process existing Snowflake data normally.")
+            LOGGER.info("Staging, Silver and Gold will process existing Snowflake data normally.")
 
         return {
             "environment": environment,
@@ -202,7 +203,27 @@ def ecommerce_master_pipeline():
     )
 
     # -----------------------------------------------------
-    # Task 5: Pipeline completion
+    # Task 5: Gold KPI transformations
+    # -----------------------------------------------------
+
+    trigger_gold = TriggerDagRunOperator(
+        task_id="trigger_gold",
+        trigger_dag_id="gold_transformation",
+        trigger_run_id="master__{{ run_id }}__gold",
+        conf={
+            "environment": "{{ params.environment }}",
+        },
+        wait_for_completion=True,
+        poke_interval=30,
+        allowed_states=["success"],
+        failed_states=["failed"],
+        reset_dag_run=False,
+        deferrable=False,
+        execution_timeout=timedelta(hours=2),
+    )
+
+    # -----------------------------------------------------
+    # Task 6: Pipeline completion
     # -----------------------------------------------------
 
     @task
@@ -226,7 +247,9 @@ def ecommerce_master_pipeline():
 
         LOGGER.info("Silver DAG: SUCCESS")
 
-        LOGGER.info("Silver data is ready for downstream Gold transformations.")
+        LOGGER.info("Gold DAG: SUCCESS")
+
+        LOGGER.info("All five Gold KPI models are ready for downstream consumption.")
 
         return {
             "status": "success",
@@ -236,6 +259,7 @@ def ecommerce_master_pipeline():
                 "bronze",
                 "staging",
                 "silver",
+                "gold",
             ],
         }
 
@@ -245,7 +269,15 @@ def ecommerce_master_pipeline():
     # Task dependencies
     # -----------------------------------------------------
 
-    (start >> configuration >> trigger_bronze >> trigger_staging >> trigger_silver >> success)
+    (
+        start
+        >> configuration
+        >> trigger_bronze
+        >> trigger_staging
+        >> trigger_silver
+        >> trigger_gold
+        >> success
+    )
 
 
 ecommerce_master_pipeline()
