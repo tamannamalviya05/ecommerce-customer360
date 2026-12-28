@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+import signal
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 from kafka import KafkaConsumer
@@ -20,6 +23,8 @@ DEFAULT_TOPIC = "ecommerce.clickstream"
 DEFAULT_OUTPUT_DIR = Path("data/bronze/clickstream")
 DEFAULT_GROUP_ID = "ecommerce-clickstream-bronze"
 DEFAULT_COMMIT_BATCH_SIZE = 500
+DEFAULT_COMMIT_INTERVAL_SECONDS = 30
+DEFAULT_POLL_TIMEOUT_MS = 1000
 MAX_COMMIT_RETRIES = 3
 COMMIT_RETRY_DELAY = 2
 
@@ -101,6 +106,15 @@ def append_bronze_record(
     return output_path
 
 
+def sync_bronze_file(output_dir: Path) -> None:
+    """Synchronize persisted Bronze records to disk before offset commits."""
+    output_path = output_dir / "clickstream_events.jsonl"
+
+    with output_path.open("ab") as file:
+        file.flush()
+        os.fsync(file.fileno())
+
+
 def commit_offsets_with_retry(
     consumer: KafkaConsumer,
     offsets: dict[TopicPartition, OffsetAndMetadata],
@@ -151,14 +165,22 @@ def consume(
     group_id: str = DEFAULT_GROUP_ID,
     max_messages: int | None = None,
     commit_batch_size: int = DEFAULT_COMMIT_BATCH_SIZE,
+    commit_interval_seconds: int = DEFAULT_COMMIT_INTERVAL_SECONDS,
+    shutdown_event: Event | None = None,
 ) -> int:
-    """Consume Kafka events with batch-based offset commits."""
+    """Consume events with batch-based and time-based offset commits."""
 
     if max_messages is not None and max_messages < 1:
         raise ValueError("max_messages must be at least 1")
 
     if commit_batch_size < 1:
         raise ValueError("commit_batch_size must be at least 1")
+
+    if commit_interval_seconds < 1:
+        raise ValueError("commit_interval_seconds must be at least 1")
+
+    if shutdown_event is None:
+        shutdown_event = Event()
 
     seen_event_ids = load_existing_event_ids(output_dir)
 
@@ -178,72 +200,108 @@ def consume(
 
     processed = 0
     batch_count = 0
+    last_commit_time = time.monotonic()
 
     pending_offsets: dict[TopicPartition, OffsetAndMetadata] = {}
 
     LOGGER.info("Listening to clickstream topic: %s", topic)
 
-    try:
-        for message in consumer:
-            event = message.value
+    def flush_pending_offsets() -> None:
+        """Synchronize Bronze records before committing pending offsets."""
+        nonlocal batch_count, last_commit_time
 
-            if not isinstance(event, dict):
-                raise ValueError(
-                    f"Expected JSON object at {message.topic}:{message.partition}:{message.offset}"
-                )
+        if not pending_offsets:
+            return
 
-            record = prepare_bronze_record(
-                event=event,
-                topic=message.topic,
-                partition=message.partition,
-                offset=message.offset,
-            )
+        sync_bronze_file(output_dir)
 
-            append_bronze_record(
-                record,
-                output_dir,
-                seen_event_ids,
-            )
-
-            topic_partition = TopicPartition(
-                message.topic,
-                message.partition,
-            )
-
-            pending_offsets[topic_partition] = OffsetAndMetadata(
-                message.offset + 1,
-                "",
-                -1,
-            )
-
-            processed += 1
-            batch_count += 1
-
-            if batch_count >= commit_batch_size:
-                commit_offsets_with_retry(
-                    consumer,
-                    pending_offsets,
-                )
-
-                pending_offsets.clear()
-                batch_count = 0
-
-                LOGGER.info(
-                    "Processed %s clickstream messages",
-                    processed,
-                )
-
-            if max_messages is not None and processed >= max_messages:
-                break
-
-    except KeyboardInterrupt:
-        LOGGER.info("Clickstream consumer stopped by user.")
-
-    else:
         commit_offsets_with_retry(
             consumer,
             pending_offsets,
         )
+
+        pending_offsets.clear()
+        batch_count = 0
+        last_commit_time = time.monotonic()
+
+        LOGGER.info(
+            "Processed %s clickstream messages",
+            processed,
+        )
+
+    try:
+        while not shutdown_event.is_set() and (max_messages is None or processed < max_messages):
+            records = consumer.poll(
+                timeout_ms=DEFAULT_POLL_TIMEOUT_MS,
+                max_records=commit_batch_size,
+            )
+
+            for messages in records.values():
+                for message in messages:
+                    if shutdown_event.is_set():
+                        break
+
+                    event = message.value
+
+                    if not isinstance(event, dict):
+                        raise ValueError(
+                            f"Expected JSON object at "
+                            f"{message.topic}:{message.partition}:{message.offset}"
+                        )
+
+                    record = prepare_bronze_record(
+                        event=event,
+                        topic=message.topic,
+                        partition=message.partition,
+                        offset=message.offset,
+                    )
+
+                    append_bronze_record(
+                        record,
+                        output_dir,
+                        seen_event_ids,
+                    )
+
+                    topic_partition = TopicPartition(
+                        message.topic,
+                        message.partition,
+                    )
+
+                    if not pending_offsets:
+                        last_commit_time = time.monotonic()
+
+                    pending_offsets[topic_partition] = OffsetAndMetadata(
+                        message.offset + 1,
+                        "",
+                        -1,
+                    )
+
+                    processed += 1
+                    batch_count += 1
+
+                    if (
+                        batch_count >= commit_batch_size
+                        or time.monotonic() - last_commit_time >= commit_interval_seconds
+                    ):
+                        flush_pending_offsets()
+
+                    if max_messages is not None and processed >= max_messages:
+                        break
+
+                if shutdown_event.is_set() or (
+                    max_messages is not None and processed >= max_messages
+                ):
+                    break
+
+            if pending_offsets and time.monotonic() - last_commit_time >= commit_interval_seconds:
+                flush_pending_offsets()
+
+    except KeyboardInterrupt:
+        LOGGER.info("Clickstream consumer stopped by user.")
+        flush_pending_offsets()
+
+    else:
+        flush_pending_offsets()
 
     finally:
         consumer.close()
@@ -258,22 +316,39 @@ def consume(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Consume Kafka clickstream events into Bronze.")
+
     parser.add_argument("--max-messages", type=int, default=None)
     parser.add_argument("--bootstrap-servers", default="localhost:29092")
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--group-id", default=DEFAULT_GROUP_ID)
+
     parser.add_argument(
         "--commit-batch-size",
         type=int,
         default=DEFAULT_COMMIT_BATCH_SIZE,
     )
+
+    parser.add_argument(
+        "--commit-interval-seconds",
+        type=int,
+        default=DEFAULT_COMMIT_INTERVAL_SECONDS,
+    )
+
     args = parser.parse_args()
 
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
+    shutdown_event = Event()
+
+    def request_shutdown(signum: int, _frame: Any) -> None:
+        shutdown_event.set()
+
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
 
     processed = consume(
         bootstrap_servers=args.bootstrap_servers,
@@ -282,7 +357,10 @@ def main() -> None:
         group_id=args.group_id,
         max_messages=args.max_messages,
         commit_batch_size=args.commit_batch_size,
+        commit_interval_seconds=args.commit_interval_seconds,
+        shutdown_event=shutdown_event,
     )
+
     print(f"Processed {processed} clickstream messages.")
 
 
