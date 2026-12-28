@@ -52,3 +52,6 @@ htmlcov/
 docker/mysql-connector.json
 
 data/
+
+# Sensitive Debezium connector backup
+docker/debezium-config-backup.json
