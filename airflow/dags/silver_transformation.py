@@ -15,6 +15,7 @@ from airflow.models.param import Param
 from airflow.operators.empty import EmptyOperator
 from airflow.operators.python import get_current_context
 
+from src.common.dbt_runtime import build_dbt_environment
 from src.common.environment_config import validate_runtime_environment
 
 LOGGER = logging.getLogger(__name__)
@@ -87,7 +88,7 @@ def validate_dbt_configuration(environment):
     if not (DBT_PROJECT_DIR / "dbt_project.yml").is_file():
         raise AirflowFailException("dbt_project.yml was not found.")
 
-    profiles = os.environ.get("DBT_PROFILES_DIR", "")
+    profiles = build_dbt_environment(os.environ).get("DBT_PROFILES_DIR", "")
     if not profiles or not (Path(profiles) / "profiles.yml").is_file():
         raise AirflowFailException("Snowflake dbt profiles.yml was not found.")
 
@@ -137,7 +138,7 @@ def execute_dbt(arguments, environment):
     )
 
     dbt_environment = {
-        **os.environ,
+        **build_dbt_environment(os.environ),
         "DBT_TARGET_PATH": str(target_directory),
         "DBT_LOG_PATH": str(log_directory),
     }

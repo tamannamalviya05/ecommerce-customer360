@@ -10,6 +10,7 @@ from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
+from src.common.dbt_runtime import build_dbt_environment
 from src.common.environment_config import validate_runtime_environment
 
 ENVIRONMENTS = ("dev", "test", "prod")
@@ -22,7 +23,7 @@ def validate_configuration(environment):
         validate_runtime_environment(environment, os.environ)
     except ValueError as exc:
         raise AirflowFailException(str(exc)) from exc
-    profiles = os.environ.get("DBT_PROFILES_DIR", "")
+    profiles = build_dbt_environment(os.environ).get("DBT_PROFILES_DIR", "")
     if not profiles or not (Path(profiles) / "profiles.yml").is_file():
         raise AirflowFailException("dbt profiles.yml not found.")
 
@@ -35,7 +36,7 @@ def execute_dbt(arguments, environment):
             ["dbt", *arguments, "--target", environment],
             cwd="/opt/airflow/dbt/ecommerce",
             env={
-                **os.environ,
+                **build_dbt_environment(os.environ),
                 "DBT_TARGET_PATH": str(Path(directory) / "target"),
                 "DBT_LOG_PATH": str(Path(directory) / "logs"),
             },

@@ -13,6 +13,7 @@ from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 from airflow.operators.python import get_current_context
 
+from src.common.dbt_runtime import build_dbt_environment
 from src.common.environment_config import validate_runtime_environment
 
 LOGGER = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def run_dbt(*args: str) -> None:
         validate_runtime_environment(environment, os.environ)
     except ValueError as exc:
         raise AirflowFailException(str(exc)) from exc
-    env = os.environ.copy()
+    env = build_dbt_environment(os.environ)
     profiles = env.get("DBT_PROFILES_DIR", "")
     if not profiles or not (Path(profiles) / "profiles.yml").is_file():
         raise AirflowFailException("dbt profiles.yml not found.")

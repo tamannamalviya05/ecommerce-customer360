@@ -62,3 +62,14 @@ docker/debezium-config-backup.json
 /.env.snowflake.test
 /.env.snowflake.prod
 /docker/config/*.env
+
+# Deployment cryptographic credentials
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+.ecommerce-secrets/
+secrets/
+passphrase
+passphrase.txt

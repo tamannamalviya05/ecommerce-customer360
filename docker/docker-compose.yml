@@ -9,7 +9,7 @@ services:
       MYSQL_USER: ecommerce_app
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
-    - 3306:3306
+    - "127.0.0.1:3306:3306"
     command:
     - --server-id=1
     - --log-bin=mysql-bin
@@ -29,7 +29,7 @@ services:
     container_name: ecommerce-kafka
     restart: unless-stopped
     ports:
-    - 29092:29092
+    - "127.0.0.1:29092:29092"
     environment:
       CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
       NODE_ID: 1
@@ -47,7 +47,7 @@ services:
     container_name: ecommerce-connect
     restart: unless-stopped
     ports:
-    - 8083:8083
+    - "127.0.0.1:8083:8083"
     depends_on:
     - kafka
     - mysql
@@ -125,7 +125,7 @@ services:
       DBT_TARGET_PATH: /opt/airflow/logs/dbt/default/target
       ALLOW_LOCAL_DEV_DOTENV: 'false'
     ports:
-    - 8085:8080
+    - "127.0.0.1:8085:8080"
     volumes:
     - ../airflow/dags:/opt/airflow/dags
     - airflow_logs:/opt/airflow/logs

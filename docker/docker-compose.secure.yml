@@ -1,0 +1,61 @@
+x-secure-airflow-environment: &secure-airflow-environment
+  AIRFLOW__CORE__FERNET_KEY_CMD: "cat /run/secrets/airflow_fernet_key"
+  AIRFLOW__WEBSERVER__SECRET_KEY: !reset null
+  AIRFLOW__WEBSERVER__SECRET_KEY_CMD: "cat /run/secrets/airflow_webserver_secret"
+
+x-airflow-security-secrets: &airflow-security-secrets
+  - airflow_fernet_key
+  - airflow_webserver_secret
+
+services:
+  airflow-postgres:
+    restart: "unless-stopped"
+  clickstream-consumer:
+    restart: "unless-stopped"
+  mysql-cdc-consumer:
+    restart: "unless-stopped"
+  connect:
+    restart: "unless-stopped"
+  kafka:
+    restart: "unless-stopped"
+  mysql:
+    restart: "unless-stopped"
+  airflow-init:
+    restart: "no"
+    env_file: !reset []
+    environment:
+      <<: *secure-airflow-environment
+    secrets: *airflow-security-secrets
+
+  airflow-webserver:
+    restart: "unless-stopped"
+    env_file: !reset []
+    environment:
+      <<: *secure-airflow-environment
+    secrets: *airflow-security-secrets
+
+  airflow-scheduler:
+    restart: "unless-stopped"
+    environment:
+      <<: *secure-airflow-environment
+      SNOWFLAKE_AUTH_MODE: keypair
+      SNOWFLAKE_PRIVATE_KEY_PATH: /run/secrets/snowflake_private_key
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE: /run/secrets/snowflake_passphrase
+    secrets:
+      - airflow_fernet_key
+      - airflow_webserver_secret
+      - snowflake_private_key
+      - snowflake_passphrase
+
+secrets:
+  airflow_fernet_key:
+    file: "${ECOMMERCE_SECRETS_DIR:?Set ECOMMERCE_SECRETS_DIR}/airflow_fernet_key"
+
+  airflow_webserver_secret:
+    file: "${ECOMMERCE_SECRETS_DIR:?Set ECOMMERCE_SECRETS_DIR}/airflow_webserver_secret"
+
+  snowflake_private_key:
+    file: "${ECOMMERCE_SECRETS_DIR:?Set ECOMMERCE_SECRETS_DIR}/rsa_key.p8"
+
+  snowflake_passphrase:
+    file: "${ECOMMERCE_SECRETS_DIR:?Set ECOMMERCE_SECRETS_DIR}/passphrase.txt"

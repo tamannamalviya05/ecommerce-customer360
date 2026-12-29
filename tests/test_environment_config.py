@@ -172,3 +172,51 @@ def test_runtime_configuration_not_mutated():
     validate_runtime_environment("dev", runtime)
 
     assert runtime == original
+
+
+def test_valid_keypair_runtime(tmp_path):
+    runtime = make_runtime()
+
+    runtime.pop("SNOWFLAKE_PASSWORD")
+    runtime.pop("DBT_ENV_SECRET_SNOWFLAKE_PASSWORD")
+
+    key = tmp_path / "test.p8"
+    passphrase = tmp_path / "passphrase"
+
+    key.write_text("synthetic-key", encoding="utf-8")
+    passphrase.write_text("synthetic-passphrase", encoding="utf-8")
+
+    runtime.update(
+        {
+            "SNOWFLAKE_AUTH_MODE": "keypair",
+            "SNOWFLAKE_PRIVATE_KEY_PATH": str(key),
+            "SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE": str(passphrase),
+        }
+    )
+
+    config = validate_runtime_environment("dev", runtime)
+
+    assert config.environment == "dev"
+    assert config.database == "C360_DEV"
+    assert config.role == "C360_DEV_ROLE"
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SNOWFLAKE_DATABASE", "C360_PROD"),
+        ("SNOWFLAKE_ROLE", "C360_PROD_ROLE"),
+        ("SNOWFLAKE_WAREHOUSE", "INVALID_WH"),
+    ],
+)
+def test_keypair_runtime_environment_mismatch(variable, value):
+    runtime = make_runtime()
+
+    runtime.pop("SNOWFLAKE_PASSWORD")
+    runtime.pop("DBT_ENV_SECRET_SNOWFLAKE_PASSWORD")
+
+    runtime["SNOWFLAKE_AUTH_MODE"] = "keypair"
+    runtime[variable] = value
+
+    with pytest.raises(ValueError, match=variable):
+        validate_runtime_environment("dev", runtime)

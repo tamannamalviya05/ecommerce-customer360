@@ -3,13 +3,30 @@ FROM apache/airflow:2.10.5-python3.11
 USER root
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
+    && apt-get install -y --no-install-recommends \
+        git \
+        python3-venv \
     && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/dbt-venv \
+    && chown airflow:0 /opt/dbt-venv
 
 USER airflow
 
-RUN pip install --no-cache-dir \
-    "snowflake-connector-python>=3.12,<5" \
-    "python-dotenv>=1,<2" \
-    "dbt-core==1.12.7" \
-    "dbt-snowflake==1.12.5"
+# Validate the original Airflow Python environment.
+RUN python -m pip check
+
+# Isolate dbt and its dependencies from Airflow.
+RUN python -m venv /opt/dbt-venv \
+    && /opt/dbt-venv/bin/python -m pip install --no-cache-dir \
+        "dbt-core==1.12.7" \
+        "dbt-snowflake==1.12.5" \
+        "snowflake-connector-python==4.8.1" \
+    && /opt/dbt-venv/bin/python -m pip check
+
+# Validate the Airflow-side ingestion dependencies.
+RUN python -c "import snowflake.connector; import dotenv; print(snowflake.connector.__version__)"
+
+# Ensure both Python environments remain consistent.
+RUN python -m pip check \
+    && /opt/dbt-venv/bin/python -m pip check

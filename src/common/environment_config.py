@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from src.common.snowflake_auth import resolve_snowflake_auth
+
 ENVIRONMENT_DATABASES = {
     "dev": "C360_DEV",
     "test": "C360_TEST",
@@ -88,16 +90,18 @@ def validate_runtime_environment(
         if runtime[name] != expected:
             raise ValueError(f"Runtime configuration mismatch: {name}.")
 
-    password = runtime.get("SNOWFLAKE_PASSWORD", "")
-    dbt_password = runtime.get("DBT_ENV_SECRET_SNOWFLAKE_PASSWORD", "")
+    mode = runtime.get("SNOWFLAKE_AUTH_MODE", "password")
 
-    if not password.strip():
-        raise ValueError("Missing required credential: SNOWFLAKE_PASSWORD.")
+    resolve_snowflake_auth(runtime)
 
-    if not dbt_password.strip():
-        raise ValueError("Missing required credential: DBT_ENV_SECRET_SNOWFLAKE_PASSWORD.")
+    if mode == "password":
+        password = runtime.get("SNOWFLAKE_PASSWORD", "")
+        dbt_password = runtime.get("DBT_ENV_SECRET_SNOWFLAKE_PASSWORD", "")
 
-    if password != dbt_password:
-        raise ValueError("Conflicting Snowflake password variables.")
+        if not dbt_password.strip():
+            raise ValueError("Missing required credential: DBT_ENV_SECRET_SNOWFLAKE_PASSWORD.")
+
+        if password != dbt_password:
+            raise ValueError("Conflicting Snowflake password variables.")
 
     return config

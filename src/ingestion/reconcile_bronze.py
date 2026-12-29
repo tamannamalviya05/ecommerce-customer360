@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import snowflake.connector
 
+from src.common.snowflake_auth import resolve_snowflake_auth
 from src.ingestion.snowflake_bronze_loader import (
     TABLES,
     get_key_expression,
@@ -36,7 +37,7 @@ def reconcile_bronze(confirm=False):
     connection = snowflake.connector.connect(
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
-        password=os.environ["SNOWFLAKE_PASSWORD"],
+        **resolve_snowflake_auth(os.environ),
         warehouse=os.environ["SNOWFLAKE_WAREHOUSE"],
         role=role,
         database=database,

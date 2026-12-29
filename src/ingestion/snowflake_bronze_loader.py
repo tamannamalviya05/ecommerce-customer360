@@ -8,6 +8,7 @@ from pathlib import Path
 import snowflake.connector
 
 from src.common.local_credentials import load_local_dev_credentials
+from src.common.snowflake_auth import resolve_snowflake_auth
 
 load_local_dev_credentials()
 
@@ -177,7 +178,7 @@ def load_bronze(source, dry_run=False, *, confirm_prod=False):
     connection = snowflake.connector.connect(
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
-        password=os.environ["SNOWFLAKE_PASSWORD"],
+        **resolve_snowflake_auth(os.environ),
         warehouse=os.environ["SNOWFLAKE_WAREHOUSE"],
         role=os.environ["SNOWFLAKE_ROLE"],
         database=database,
