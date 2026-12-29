@@ -1,0 +1,147 @@
+name: E-commerce Deployment Plan
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: DEV
+        type: choice
+        options:
+          - DEV
+          - TEST
+          - PROD
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployment-plan-${{ github.ref }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deployment-plan:
+    name: Validate deployment plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    environment:
+      name: ${{ inputs.environment }}
+
+    env:
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      TARGET_REF: ${{ github.ref }}
+      EXECUTION_MODE: plan
+
+    steps:
+      - name: Validate execution policy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          case "$TARGET_ENVIRONMENT" in
+            DEV)
+              case "$TARGET_REF" in
+                refs/heads/main|refs/heads/feature/*|refs/heads/fix/*)
+                  ;;
+                *)
+                  echo "[FAIL] Branch not permitted for DEV"
+                  exit 1
+                  ;;
+              esac
+              ;;
+            TEST|PROD)
+              if [[ "$TARGET_REF" != "refs/heads/main" ]]; then
+                echo "[FAIL] TEST and PROD require main branch"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "[FAIL] Unsupported environment"
+              exit 1
+              ;;
+          esac
+
+          if [[ "$EXECUTION_MODE" != "plan" ]]; then
+            echo "[FAIL] Only plan mode is permitted"
+            exit 1
+          fi
+
+          echo "[PASS] Environment: $TARGET_ENVIRONMENT"
+          echo "[PASS] Branch: $TARGET_REF"
+          echo "[PASS] Execution mode: plan"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate repository security
+        shell: bash
+        run: bash scripts/validate-ci-security.sh
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: bash scripts/validate-ci-deployment.sh
+
+      - name: Validate target environment template
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          case "$TARGET_ENVIRONMENT" in
+            DEV)
+              config="docker/config/snowflake.dev.keypair.env.example"
+              ;;
+            TEST)
+              config="docker/config/snowflake.test.env.example"
+              ;;
+            PROD)
+              config="docker/config/snowflake.prod.env.example"
+              ;;
+            *)
+              exit 1
+              ;;
+          esac
+
+          test -s "$config"
+
+          echo "[PASS] Target configuration template available"
+          echo "Template: $config"
+
+      - name: Generate DEV infrastructure plan
+        if: ${{ inputs.environment == 'DEV' }}
+        shell: pwsh
+        run: ./scripts/provision-azure.ps1 -Mode Plan
+
+      - name: Report TEST and PROD planning limitations
+        if: ${{ inputs.environment != 'DEV' }}
+        shell: bash
+        run: |
+          echo "[INFO] Configuration-only planning"
+          echo "[INFO] Dedicated infrastructure templates pending"
+          echo "[INFO] Live deployment is not authorized"
+
+      - name: Deployment plan summary
+        shell: bash
+        run: |
+          {
+            echo "## E-commerce Deployment Plan"
+            echo ""
+            echo "- Environment: $TARGET_ENVIRONMENT"
+            echo "- Branch: $TARGET_REF"
+            echo "- Execution mode: plan"
+            echo "- Configuration checks: passed"
+            echo "- Azure provisioning: not performed"
+            echo "- Application services: not started"
+            echo "- Live Snowflake execution: not performed"
+            echo "- Live deployment authorization: not granted"
+
+            if [[ "$TARGET_ENVIRONMENT" != "DEV" ]]; then
+              echo "- Scope: configuration-only planning"
+              echo "- Infrastructure templates: pending"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "DEPLOYMENT PLAN COMPLETED"

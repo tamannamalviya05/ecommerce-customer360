@@ -1,32 +1,56 @@
-﻿name: E-commerce CI
+name: E-commerce CI
 
 on:
   push:
     branches:
       - main
       - 'feature/**'
+      - 'fix/**'
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   quality-checks:
+    name: Python quality checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      - name: Validate dependencies
+        run: python -m pip check
 
       - name: Run Ruff lint
         run: ruff check .
@@ -35,4 +59,125 @@ jobs:
         run: ruff format --check .
 
       - name: Run tests
-        run: pytest -v
+        run: python -m pytest -ra
+
+  deployment-validation:
+    name: Deployment configuration validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate Docker and deployment configuration
+        shell: bash
+        run: bash scripts/validate-ci-deployment.sh
+
+      - name: Validate PowerShell deployment script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path scripts/provision-azure.ps1).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+          )
+
+          if ($parseErrors.Count -gt 0) {
+              $parseErrors
+              throw "PowerShell deployment script syntax validation failed."
+          }
+
+          Write-Host "[PASS] PowerShell deployment script syntax"
+
+  security-checks:
+    name: Repository security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate sensitive tracked files
+        shell: bash
+        run: bash scripts/validate-ci-security.sh
+
+      - name: Install Gitleaks CLI
+        shell: bash
+        env:
+          GITLEAKS_VERSION: "8.24.3"
+        run: |
+          set -euo pipefail
+
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$work_dir"' EXIT
+
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          checksums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          base_url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+
+          cd "$work_dir"
+
+          curl --fail --silent --show-error --location \
+            "$base_url/$archive" -o "$archive"
+
+          curl --fail --silent --show-error --location \
+            "$base_url/$checksums" -o "$checksums"
+
+          grep -F "  $archive" "$checksums" > selected-checksum.txt
+          sha256sum --check selected-checksum.txt
+
+          tar -xzf "$archive" gitleaks
+
+          mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+          install -m 0755 gitleaks "$RUNNER_TEMP/gitleaks-bin/gitleaks"
+
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+
+      - name: Verify Gitleaks installation
+        run: gitleaks version
+
+      - name: Scan repository history for secrets
+        shell: bash
+        run: |
+          gitleaks git . \
+            --redact=100 \
+            --no-banner \
+            --exit-code 1
+
+      - name: Set up Python for security scanning
+        if: ${{ !cancelled() }}
+        id: security-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependency audit tool
+        if: ${{ !cancelled() && steps.security-python.outcome == 'success' }}
+        run: |
+          python -m pip install "pip-audit==2.9.0"
+
+      - name: Verify dependency audit tool
+        if: ${{ !cancelled() && steps.security-python.outcome == 'success' }}
+        run: python -m pip_audit --version
+
+      - name: Audit Python dependencies
+        if: ${{ !cancelled() && steps.security-python.outcome == 'success' }}
+        run: |
+          python -m pip_audit \
+            --strict \
+            --requirement requirements.txt \
+            --requirement requirements-dev.txt
