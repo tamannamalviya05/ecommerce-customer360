@@ -56,7 +56,7 @@
 
     {% if execute %}
 
-        {% if target.name != 'dev' %}
+        {% if target.name != 'dev' or target.database | upper != 'C360_DEV' %}
 
             {{ exceptions.raise_compiler_error(
                 "Automatic reconciliation is currently restricted to DEV."

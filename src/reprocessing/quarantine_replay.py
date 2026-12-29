@@ -13,13 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import snowflake.connector
-from dotenv import load_dotenv
+
+from src.common.local_credentials import load_local_dev_credentials
 
 LOGGER = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-load_dotenv(PROJECT_ROOT / ".env.snowflake")
+load_local_dev_credentials()
 
 ENVIRONMENT_ROLES = {
     "C360_DEV": "C360_DEV_ROLE",

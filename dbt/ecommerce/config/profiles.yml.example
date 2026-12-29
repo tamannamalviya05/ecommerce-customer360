@@ -1,0 +1,44 @@
+# E-commerce Customer 360 & Personalization Engine
+# Portable dbt profile template
+#
+# Copy this file to profiles.yml before runtime use.
+# Credentials must be injected through environment variables.
+# Always specify --target explicitly during deployment.
+
+ecommerce:
+  target: dev
+
+  outputs:
+
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_SNOWFLAKE_PASSWORD') }}"
+      role: C360_DEV_ROLE
+      database: C360_DEV
+      warehouse: ECOMMERCE_WH
+      schema: SILVER
+      threads: 4
+
+    test:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_SNOWFLAKE_PASSWORD') }}"
+      role: C360_TEST_ROLE
+      database: C360_TEST
+      warehouse: ECOMMERCE_WH
+      schema: SILVER
+      threads: 4
+
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_SNOWFLAKE_PASSWORD') }}"
+      role: C360_PROD_ROLE
+      database: C360_PROD
+      warehouse: ECOMMERCE_WH
+      schema: SILVER
+      threads: 4

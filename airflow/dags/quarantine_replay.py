@@ -8,25 +8,20 @@ from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
-ENVIRONMENT_DATABASES = {
-    "dev": "C360_DEV",
-    "test": "C360_TEST",
-    "prod": "C360_PROD",
-}
-
-ENVIRONMENT_ROLES = {
-    "dev": "C360_DEV_ROLE",
-    "test": "C360_TEST_ROLE",
-    "prod": "C360_PROD_ROLE",
-}
+from src.common.environment_config import (
+    ENVIRONMENT_DATABASES,
+    validate_runtime_environment,
+)
 
 
 def configure_environment(environment):
-    """Configure environment-specific Snowflake settings."""
-
-    os.environ["SNOWFLAKE_DATABASE"] = ENVIRONMENT_DATABASES[environment]
-
-    os.environ["SNOWFLAKE_ROLE"] = ENVIRONMENT_ROLES[environment]
+    """Validate runtime without changing database or role."""
+    if environment != "dev":
+        raise AirflowFailException("Replay is currently restricted to development.")
+    try:
+        validate_runtime_environment(environment, os.environ)
+    except ValueError as exc:
+        raise AirflowFailException(str(exc)) from exc
 
 
 @dag(
@@ -76,6 +71,11 @@ def quarantine_replay():
 
         if environment != "dev":
             raise AirflowFailException("Replay is currently restricted to development.")
+
+        configure_environment(environment)
+
+        if not isinstance(confirm_replay, bool):
+            raise AirflowFailException("confirm_replay must be a boolean.")
 
         if not correction_id:
             raise AirflowFailException("correction_id is required.")

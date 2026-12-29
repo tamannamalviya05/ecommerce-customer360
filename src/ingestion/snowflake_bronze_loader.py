@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 
 import snowflake.connector
-from dotenv import load_dotenv
 
-load_dotenv(".env.snowflake")
+from src.common.local_credentials import load_local_dev_credentials
+
+load_local_dev_credentials()
 
 TABLES = {
     "payments": (
@@ -142,7 +143,7 @@ def get_missing_key_condition(source, alias):
     return "(" + " OR ".join(conditions) + ")"
 
 
-def load_bronze(source, dry_run=False):
+def load_bronze(source, dry_run=False, *, confirm_prod=False):
     """Stage records and insert only previously unseen keys."""
     if source not in TABLES:
         raise ValueError(f"Unsupported source: {source}")
@@ -151,6 +152,12 @@ def load_bronze(source, dry_run=False):
 
     if database not in {"C360_DEV", "C360_TEST", "C360_PROD"}:
         raise ValueError(f"Unsupported Snowflake database: {database}")
+
+    if not isinstance(confirm_prod, bool):
+        raise ValueError("confirm_prod must be a boolean.")
+
+    if database == "C360_PROD" and not confirm_prod:
+        raise ValueError("Production Bronze loading requires explicit confirmation.")
 
     path, table = TABLES[source]
     path = path.resolve()
@@ -411,9 +418,16 @@ if __name__ == "__main__":
         help="Validate using a temporary stage without modifying target records",
     )
 
+    parser.add_argument(
+        "--confirm-prod",
+        action="store_true",
+        help="Explicitly confirm production Bronze loading",
+    )
+
     args = parser.parse_args()
 
     load_bronze(
         source=args.source,
         dry_run=args.dry_run,
+        confirm_prod=args.confirm_prod,
     )

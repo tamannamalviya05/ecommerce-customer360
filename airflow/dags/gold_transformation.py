@@ -9,12 +9,15 @@ from tempfile import TemporaryDirectory
 
 import pendulum
 from airflow.decorators import dag, task
+from airflow.exceptions import AirflowFailException
+from airflow.models.param import Param
+from airflow.operators.python import get_current_context
+
+from src.common.environment_config import validate_runtime_environment
 
 LOGGER = logging.getLogger(__name__)
 
 DBT_PROJECT_DIR = Path("/opt/airflow/dbt/ecommerce")
-DBT_PROFILES_DIR = Path("/opt/airflow/.dbt")
-DBT_TARGET = "dev"
 
 GOLD_MODELS = (
     "gold_conversion_rate",
@@ -41,15 +44,17 @@ DEFAULT_ARGS = {
 
 def run_dbt(*args: str) -> None:
     """Execute a dbt command and propagate failures to Airflow."""
+    environment = get_current_context()["params"]["environment"]
+    if environment != "dev":
+        raise AirflowFailException("Gold orchestration is development-only.")
+    try:
+        validate_runtime_environment(environment, os.environ)
+    except ValueError as exc:
+        raise AirflowFailException(str(exc)) from exc
     env = os.environ.copy()
-
-    env["DBT_PROFILES_DIR"] = str(DBT_PROFILES_DIR)
-
-    if env.get("SNOWFLAKE_PASSWORD"):
-        env.setdefault(
-            "DBT_ENV_SECRET_SNOWFLAKE_PASSWORD",
-            env["SNOWFLAKE_PASSWORD"],
-        )
+    profiles = env.get("DBT_PROFILES_DIR", "")
+    if not profiles or not (Path(profiles) / "profiles.yml").is_file():
+        raise AirflowFailException("dbt profiles.yml not found.")
 
     with (
         TemporaryDirectory(prefix="dbt_target_gold_") as target_dir,
@@ -62,7 +67,7 @@ def run_dbt(*args: str) -> None:
             "dbt",
             *args,
             "--target",
-            DBT_TARGET,
+            environment,
         ]
 
         LOGGER.info("Executing dbt command: %s", " ".join(command))
@@ -86,6 +91,7 @@ def run_dbt(*args: str) -> None:
     schedule=None,
     catchup=False,
     max_active_runs=1,
+    params={"environment": Param(default="dev", type="string", enum=["dev"])},
     tags=["ecommerce", "gold", "dbt", "kpi"],
 )
 def gold_transformation():
@@ -95,14 +101,9 @@ def gold_transformation():
     def validate_environment() -> None:
         """Validate dbt configuration and Snowflake connectivity."""
         project_file = DBT_PROJECT_DIR / "dbt_project.yml"
-        profiles_file = DBT_PROFILES_DIR / "profiles.yml"
 
         if not project_file.is_file():
             msg = f"dbt project file not found: {project_file}"
-            raise FileNotFoundError(msg)
-
-        if not profiles_file.is_file():
-            msg = f"dbt profiles file not found: {profiles_file}"
             raise FileNotFoundError(msg)
 
         run_dbt("debug")

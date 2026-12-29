@@ -55,3 +55,10 @@ data/
 
 # Sensitive Debezium connector backup
 docker/debezium-config-backup.json
+
+# Snowflake deployment credential files
+/.env.snowflake
+/.env.snowflake.dev
+/.env.snowflake.test
+/.env.snowflake.prod
+/docker/config/*.env

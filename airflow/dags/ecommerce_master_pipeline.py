@@ -1,6 +1,7 @@
 """Orchestrate the E-commerce medallion data pipeline."""
 
 import logging
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 from airflow.operators.empty import EmptyOperator
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
+
+from src.common.environment_config import validate_runtime_environment
 
 LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +88,11 @@ def ecommerce_master_pipeline():
 
         if environment != "dev":
             raise AirflowFailException("Master pipeline is currently restricted to development.")
+
+        try:
+            validate_runtime_environment(environment, os.environ)
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from exc
 
         if not isinstance(validation_mode, bool):
             raise AirflowFailException("validation_mode must be a boolean.")

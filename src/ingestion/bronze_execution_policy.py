@@ -1,16 +1,10 @@
 """Define environment and execution safety policies for Bronze ingestion."""
 
-ENVIRONMENT_DATABASES = {
-    "dev": "C360_DEV",
-    "test": "C360_TEST",
-    "prod": "C360_PROD",
-}
-
-DATABASE_ROLES = {
-    "C360_DEV": "C360_DEV_ROLE",
-    "C360_TEST": "C360_TEST_ROLE",
-    "C360_PROD": "C360_PROD_ROLE",
-}
+from src.common.environment_config import (
+    DATABASE_ROLES,
+    ENVIRONMENT_DATABASES,
+    resolve_environment,
+)
 
 
 def validate_execution(
@@ -32,10 +26,12 @@ def validate_execution(
     if validation_mode and environment != "dev":
         raise ValueError("Validation mode is restricted to the dev environment.")
 
-    if environment == "prod" and not confirm_prod:
-        raise ValueError("Production execution requires confirm_prod=true.")
+    config = resolve_environment(
+        environment=environment,
+        confirm_prod=confirm_prod,
+    )
 
-    return ENVIRONMENT_DATABASES[environment]
+    return config.database
 
 
 def should_ingest(validation_mode: bool) -> bool:
