@@ -145,8 +145,8 @@ approach, subject to applicable organizational security policy.
 | Local credential revocation | Passed |
 | Exact fingerprint configuration | Passed |
 | Local Gitleaks revalidation | Passed |
-| Hosted GitHub Actions validation | Pending |
-| Dependency vulnerability audit | Pending |
+| Hosted GitHub Actions validation | Passed |
+| Dependency vulnerability audit | Passed (hosted job confirmation) |
 | Production security acceptance | Not granted |
 
 ## 12. Deployment Restrictions
@@ -192,3 +192,17 @@ Hosted CI and dependency vulnerability audit remain pending.
 
 Historical sensitive content remains in Git history.
 No history rewriting or force pushes were performed.
+
+
+## Final Hosted Security Validation
+
+Validation date: 2026-12-30
+
+Validated commit: 8c78dd5
+
+- Hosted repository security job: passed.
+- All three hosted CI jobs confirmed successful by the project operator.
+- Historical credential exception remains narrowly scoped.
+- Historical credential exposure remains documented.
+- Organizational production security acceptance remains pending.
+- No Git history rewriting or force pushes performed.

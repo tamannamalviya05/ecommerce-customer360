@@ -326,3 +326,107 @@ remain pending.
 
 Phase 5 implementation must not be interpreted as
 successful live deployment or production readiness.
+
+## Final Phase 5 Acceptance Record
+
+Acceptance date: 2026-12-30
+
+Branch: feature/github-actions-cicd
+
+Validated commit: 8c78dd5
+
+### Implementation Status
+
+- GitHub Actions CI workflow implemented.
+- Deployment plan-only workflow implemented.
+- DEV, TEST and PROD environment policies configured.
+- Docker Compose and deployment configuration validated.
+- Automated repository security scanning implemented.
+- Dependency vulnerability auditing implemented.
+- Workflow regression and execution-policy tests implemented.
+- Hosted CI validation completed successfully.
+
+### Resolved CI Blockers
+
+1. Missing Jinja2 dependency:
+   Added Jinja2 to development requirements.
+
+2. Historical Debezium credential finding:
+   Credential rotation and local revocation verified.
+   One exact historical Gitleaks fingerprint exception approved.
+   Control and remediation scans passed.
+
+3. Credential unit test filesystem dependency:
+   Mocked file existence and configuration parsing.
+   Added seven security regression cases.
+   Application credential security logic unchanged.
+
+### Final Validation Evidence
+
+| Validation | Result |
+|---|---|
+| Isolated Python regression suite | 987 passed |
+| Credential unit tests | 19 passed |
+| CI/CD workflow tests | 77 passed |
+| Ruff linting | Passed |
+| Ruff formatting | 64 files validated |
+| Dependency consistency | Passed |
+| Staged Gitleaks scanning | Passed |
+| Historical Gitleaks remediation | Passed |
+| Sensitive tracked-file validation | Passed |
+| Hosted Python quality checks | Passed |
+| Hosted deployment configuration validation | Passed |
+| Hosted repository security checks | Passed |
+| Local and remote synchronization | Verified |
+
+Hosted job results were confirmed by the project operator.
+
+### Outstanding Deployment Blockers
+
+- B03: Shared Snowflake identity remains unresolved.
+- B07: 27,392 quarantined clickstream records remain deferred.
+- B08: Branch merge approval remains pending.
+- B09: Live secure credential injection remains unvalidated.
+- B10: Azure infrastructure provisioning remains deferred.
+- B11: CI implementation and hosted CI validation completed;
+  live deployment automation remains outside approved scope.
+- B15: Snowflake RSA public-key registration remains pending.
+- B17: Unattended Snowflake authentication remains pending.
+- B27: Azure Linux host validation remains deferred.
+
+Additional outstanding limitations:
+
+- Azure CLI and subscription readiness.
+- Bicep compilation and Azure What-If validation.
+- Linux filesystem permissions and secret readability.
+- Live Snowflake keypair authentication.
+- Secure Docker deployment activation.
+- Actual Docker image build validation.
+- Transitive dependency locking.
+- Strict environment-file parsing.
+- Immutable GitHub Actions SHA pinning.
+- TEST and PROD reviewer assignment verification.
+- Default GitHub workflow permissions verification.
+- Dedicated TEST and PROD deployment templates.
+- Hosted manual deployment-plan workflow execution.
+- Historical credential exposure in Git history.
+- Credential reuse verification across other systems.
+- Organizational security acceptance.
+- Separate Airflow stack health issues.
+- Non-blocking Starlette deprecation warning.
+
+### Deployment Restrictions
+
+- No paid Azure resources provisioned.
+- No branch merges performed.
+- No Git history rewriting or force pushes.
+- No live deployment activated.
+- No live Snowflake transformations authorized.
+- TEST and PROD live execution remains restricted.
+
+### Acceptance Conclusion
+
+Phase 5 CI/CD implementation and hosted CI validation are complete.
+
+Deployment planning is implemented but live deployment is not approved.
+All unresolved deployment and production-readiness blockers are retained.
