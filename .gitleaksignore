@@ -1,0 +1,8 @@
+# Approved historical credential exception
+# Component: Debezium MySQL connector
+# Credential rotation and local revocation verified: 2026-12-29
+# Current credential accepted; historical credential rejected with error 1045.
+# Residual risk: historical credential remains in Git history.
+# Scope: one exact historical finding only.
+# Do not broaden this exception to other commits, files or rules.
+f0268a66f828b52f5e52b90879ff6521d6ef6995:docker/debezium-config-backup.json:generic-api-key:11

@@ -15,6 +15,9 @@ from airflow.models.param import Param
 from airflow.operators.empty import EmptyOperator
 from airflow.operators.python import get_current_context
 
+from src.common.dbt_runtime import build_dbt_environment
+from src.common.environment_config import validate_runtime_environment
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -23,8 +26,6 @@ LOGGER = logging.getLogger(__name__)
 # ---------------------------------------------------------
 
 DBT_PROJECT_DIR = Path("/opt/airflow/dbt/ecommerce")
-
-DBT_PROFILES_DIR = Path("/opt/airflow/.dbt")
 
 ARTIFACT_ROOT = Path("/opt/airflow/logs/silver_dbt")
 
@@ -62,16 +63,6 @@ STAGING_MODELS = [
 ]
 
 
-REQUIRED_ENVIRONMENT_VARIABLES = [
-    "SNOWFLAKE_ACCOUNT",
-    "SNOWFLAKE_DATABASE",
-    "SNOWFLAKE_PASSWORD",
-    "SNOWFLAKE_ROLE",
-    "SNOWFLAKE_USER",
-    "SNOWFLAKE_WAREHOUSE",
-]
-
-
 # ---------------------------------------------------------
 # Environment validation
 # ---------------------------------------------------------
@@ -86,14 +77,10 @@ def validate_dbt_configuration(environment):
             "Silver orchestration is currently development-only."
         )
 
-    missing_variables = [
-        variable for variable in REQUIRED_ENVIRONMENT_VARIABLES if not os.environ.get(variable)
-    ]
-
-    if missing_variables:
-        raise AirflowFailException(
-            "Missing required environment variables: " + ", ".join(missing_variables)
-        )
+    try:
+        validate_runtime_environment(environment, os.environ)
+    except ValueError as exc:
+        raise AirflowFailException(str(exc)) from exc
 
     if not DBT_PROJECT_DIR.is_dir():
         raise AirflowFailException(f"dbt project directory not found: {DBT_PROJECT_DIR}")
@@ -101,7 +88,8 @@ def validate_dbt_configuration(environment):
     if not (DBT_PROJECT_DIR / "dbt_project.yml").is_file():
         raise AirflowFailException("dbt_project.yml was not found.")
 
-    if not (DBT_PROFILES_DIR / "profiles.yml").is_file():
+    profiles = build_dbt_environment(os.environ).get("DBT_PROFILES_DIR", "")
+    if not profiles or not (Path(profiles) / "profiles.yml").is_file():
         raise AirflowFailException("Snowflake dbt profiles.yml was not found.")
 
     ARTIFACT_ROOT.mkdir(
@@ -150,9 +138,7 @@ def execute_dbt(arguments, environment):
     )
 
     dbt_environment = {
-        **os.environ,
-        "DBT_ENV_SECRET_SNOWFLAKE_PASSWORD": os.environ["SNOWFLAKE_PASSWORD"],
-        "DBT_PROFILES_DIR": str(DBT_PROFILES_DIR),
+        **build_dbt_environment(os.environ),
         "DBT_TARGET_PATH": str(target_directory),
         "DBT_LOG_PATH": str(log_directory),
     }

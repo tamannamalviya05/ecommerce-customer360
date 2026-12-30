@@ -3,29 +3,46 @@
 import os
 import subprocess
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
+from src.common.dbt_runtime import build_dbt_environment
+from src.common.environment_config import validate_runtime_environment
+
 ENVIRONMENTS = ("dev", "test", "prod")
 
 
-def execute_dbt(arguments, environment):
-    """Execute dbt against the selected environment."""
+def validate_configuration(environment):
+    if environment != "dev":
+        raise AirflowFailException("Staging and quarantine are development-only.")
+    try:
+        validate_runtime_environment(environment, os.environ)
+    except ValueError as exc:
+        raise AirflowFailException(str(exc)) from exc
+    profiles = build_dbt_environment(os.environ).get("DBT_PROFILES_DIR", "")
+    if not profiles or not (Path(profiles) / "profiles.yml").is_file():
+        raise AirflowFailException("dbt profiles.yml not found.")
 
-    subprocess.run(
-        ["dbt", *arguments, "--target", environment],
-        cwd="/opt/airflow/dbt/ecommerce",
-        env={
-            **os.environ,
-            "DBT_ENV_SECRET_SNOWFLAKE_PASSWORD": os.environ["SNOWFLAKE_PASSWORD"],
-            "DBT_PROFILES_DIR": "/opt/airflow/.dbt",
-            "DBT_TARGET_PATH": f"/tmp/dbt_target_{environment}",
-            "DBT_LOG_PATH": f"/tmp/dbt_logs_{environment}",
-        },
-        check=True,
-    )
+
+def execute_dbt(arguments, environment):
+    """Execute dbt with validated runtime and isolated artifacts."""
+    validate_configuration(environment)
+    with TemporaryDirectory(prefix="dbt_staging_") as directory:
+        subprocess.run(
+            ["dbt", *arguments, "--target", environment],
+            cwd="/opt/airflow/dbt/ecommerce",
+            env={
+                **build_dbt_environment(os.environ),
+                "DBT_TARGET_PATH": str(Path(directory) / "target"),
+                "DBT_LOG_PATH": str(Path(directory) / "logs"),
+            },
+            check=True,
+            timeout=2400,
+        )
 
 
 @dag(
@@ -62,6 +79,8 @@ def staging_quarantine():
             raise AirflowFailException(
                 "Quarantine upgrades are currently validated only in development."
             )
+
+        validate_configuration(environment)
 
         print(f"Selected dbt target: {environment}")
 

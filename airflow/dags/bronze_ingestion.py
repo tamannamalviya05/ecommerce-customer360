@@ -7,6 +7,7 @@ from airflow.decorators import dag, task
 from airflow.exceptions import AirflowFailException
 from airflow.models.param import Param
 
+from src.common.environment_config import validate_runtime_environment
 from src.ingestion.bronze_execution_policy import (
     resolve_loader_settings,
     should_ingest,
@@ -64,6 +65,13 @@ def bronze_ingestion():
                 confirm_prod=confirm_prod,
                 validation_mode=validation_mode,
             )
+
+            validate_runtime_environment(
+                environment=environment,
+                runtime=os.environ,
+                confirm_prod=confirm_prod,
+            )
+
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from exc
 
@@ -72,7 +80,9 @@ def bronze_ingestion():
         print(f"Validation mode: {validation_mode}")
 
         return {
+            "environment": environment,
             "database": database,
+            "confirm_prod": confirm_prod,
             "validation_mode": validation_mode,
         }
 
@@ -190,8 +200,21 @@ def bronze_ingestion():
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from exc
 
-        os.environ["SNOWFLAKE_DATABASE"] = database
-        os.environ["SNOWFLAKE_ROLE"] = role
+        try:
+            runtime_config = validate_runtime_environment(
+                environment=settings["environment"],
+                runtime=os.environ,
+                confirm_prod=settings["confirm_prod"],
+            )
+
+            if runtime_config.database != database:
+                raise ValueError("Bronze runtime database mismatch.")
+
+            if runtime_config.role != role:
+                raise ValueError("Bronze runtime role mismatch.")
+
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from exc
 
         print(f"Source: {source}")
         print(f"Snowflake database: {database}")
@@ -201,6 +224,7 @@ def bronze_ingestion():
         load_bronze(
             source=source,
             dry_run=dry_run,
+            confirm_prod=settings["confirm_prod"],
         )
 
     settings = validate_environment()

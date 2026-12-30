@@ -68,6 +68,14 @@ def normalize_decimal_fields(record: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+def deserialize_value(value: bytes | None) -> Any:
+    """Deserialize Kafka values while safely handling tombstones."""
+    if value is None:
+        return None
+
+    return json.loads(value.decode("utf-8"))
+
+
 def prepare_bronze_record(
     event: dict[str, Any],
     topic: str,
@@ -101,11 +109,13 @@ def load_existing_event_ids(output_dir: Path) -> set[EventIdentity]:
 
                 try:
                     record = json.loads(line)
+
                     identity = (
                         str(record["_topic"]),
                         int(record["_partition"]),
                         int(record["_offset"]),
                     )
+
                 except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                     raise ValueError(
                         f"Invalid Bronze record in {file_path}, line {line_number}"
@@ -123,6 +133,7 @@ def append_bronze_record(
 ) -> Path:
     """Append an event once, using its Kafka identity for replay protection."""
     output_dir.mkdir(parents=True, exist_ok=True)
+
     topic = str(record["_topic"]).replace(".", "_")
     output_path = output_dir / f"{topic}.jsonl"
 
@@ -132,17 +143,47 @@ def append_bronze_record(
         int(record["_offset"]),
     )
 
-    if seen_event_ids is not None and identity in seen_event_ids:
-        LOGGER.info("Skipping previously stored CDC event: %s", record["_batch_id"])
+    if seen_event_ids is None:
+        seen_event_ids = load_existing_event_ids(output_dir)
+
+    if identity in seen_event_ids:
+        LOGGER.info(
+            "Skipping previously stored CDC event: %s",
+            record["_batch_id"],
+        )
         return output_path
 
     with output_path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    if seen_event_ids is not None:
-        seen_event_ids.add(identity)
+        # Flush buffered data before allowing Kafka offset commit.
+        file.flush()
+        os.fsync(file.fileno())
+
+    # Register the event only after successful persistence.
+    seen_event_ids.add(identity)
 
     return output_path
+
+
+def commit_message_offset(consumer: Any, message: Any) -> None:
+    """Commit only the processed message partition's next offset."""
+    from kafka.structs import OffsetAndMetadata, TopicPartition
+
+    topic_partition = TopicPartition(
+        message.topic,
+        message.partition,
+    )
+
+    consumer.commit(
+        offsets={
+            topic_partition: OffsetAndMetadata(
+                message.offset + 1,
+                "",
+                -1,
+            )
+        }
+    )
 
 
 def consume(
@@ -151,7 +192,6 @@ def consume(
 ) -> None:
     """Consume CDC messages continuously and append them idempotently to Bronze."""
     from kafka import KafkaConsumer
-    from kafka.structs import OffsetAndMetadata, TopicPartition
 
     bootstrap_servers = bootstrap_servers or os.getenv(
         "KAFKA_BOOTSTRAP_SERVERS",
@@ -159,15 +199,19 @@ def consume(
     )
 
     seen_event_ids = load_existing_event_ids(output_dir)
-    LOGGER.info("Loaded %s existing Bronze event identities", len(seen_event_ids))
+
+    LOGGER.info(
+        "Loaded %s existing Bronze event identities",
+        len(seen_event_ids),
+    )
 
     consumer = KafkaConsumer(
         *TOPICS,
         bootstrap_servers=bootstrap_servers,
         auto_offset_reset="earliest",
         enable_auto_commit=False,
-        value_deserializer=lambda value: json.loads(value.decode("utf-8")),
-        key_deserializer=lambda value: json.loads(value.decode("utf-8")) if value else None,
+        value_deserializer=deserialize_value,
+        key_deserializer=deserialize_value,
         group_id="ecommerce-mysql-cdc-bronze",
     )
 
@@ -177,15 +221,27 @@ def consume(
         for message in consumer:
             event = message.value
 
-            if not isinstance(event, dict):
-                LOGGER.warning(
-                    "Skipping non-object event at %s:%s",
+            # Skip genuine Kafka tombstones safely.
+            if event is None and message.serialized_value_size == -1:
+                LOGGER.info(
+                    "Skipping Kafka tombstone at %s:%s:%s",
                     message.topic,
+                    message.partition,
                     message.offset,
                 )
+
+                commit_message_offset(consumer, message)
                 continue
 
+            # Fail explicitly instead of silently losing invalid events.
+            if not isinstance(event, dict):
+                raise ValueError(
+                    f"Unexpected CDC event at {message.topic}:{message.partition}:{message.offset}"
+                )
+
+            # Normalize decimal fields and preserve the CDC envelope.
             event = normalize_decimal_fields(event)
+
             record = prepare_bronze_record(
                 event=event,
                 topic=message.topic,
@@ -193,29 +249,31 @@ def consume(
                 offset=message.offset,
             )
 
-            append_bronze_record(record, output_dir, seen_event_ids)
-
-            # Commit only this partition's next offset, after Bronze persistence.
-            topic_partition = TopicPartition(
-                message.topic,
-                message.partition,
+            # Persist the event with Kafka identity-based deduplication.
+            append_bronze_record(
+                record,
+                output_dir,
+                seen_event_ids,
             )
 
-            consumer.commit(
-                offsets={
-                    topic_partition: OffsetAndMetadata(
-                        message.offset + 1,
-                        "",
-                        -1,
-                    )
-                }
+            # Commit only after successful persistence or duplicate detection.
+            commit_message_offset(consumer, message)
+
+            LOGGER.info(
+                "Processed CDC event: %s",
+                record["_batch_id"],
             )
-            LOGGER.info("Processed CDC event: %s", record["_batch_id"])
 
     except KeyboardInterrupt:
         LOGGER.info("CDC consumer stopped by user.")
+
+    except Exception:
+        LOGGER.exception("CDC consumer failed. Uncommitted events may be replayed.")
+        raise
+
     finally:
         consumer.close()
+        LOGGER.info("Kafka consumer connection closed.")
 
 
 if __name__ == "__main__":
@@ -223,4 +281,5 @@ if __name__ == "__main__":
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
     consume()
