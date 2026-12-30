@@ -31,16 +31,103 @@ def test_explicit_dev_loading(monkeypatch):
     monkeypatch.setenv("ALLOW_LOCAL_DEV_DOTENV", "true")
     monkeypatch.setenv("DBT_TARGET", "dev")
 
-    with patch(
-        "src.common.local_credentials.load_dotenv",
-        return_value=True,
-    ) as loader:
+    values = {
+        "DBT_TARGET": "dev",
+        "SNOWFLAKE_DATABASE": "C360_DEV",
+        "SNOWFLAKE_ROLE": "C360_DEV_ROLE",
+    }
+
+    with (
+        patch(
+            "src.common.local_credentials.Path.is_file",
+            return_value=True,
+        ) as file_check,
+        patch(
+            "src.common.local_credentials.dotenv_values",
+            return_value=values,
+        ) as parser,
+        patch(
+            "src.common.local_credentials.load_dotenv",
+            return_value=True,
+        ) as loader,
+    ):
         assert load_local_dev_credentials() is True
+        file_check.assert_called_once()
+        parser.assert_called_once()
         loader.assert_called_once()
 
         args, kwargs = loader.call_args
         assert args[0].name == ".env.snowflake"
         assert kwargs["override"] is False
+        parser.assert_called_once_with(args[0])
+
+
+def test_missing_credential_file_rejected(monkeypatch):
+    monkeypatch.setenv("ALLOW_LOCAL_DEV_DOTENV", "true")
+    monkeypatch.setenv("DBT_TARGET", "dev")
+
+    with (
+        patch(
+            "src.common.local_credentials.Path.is_file",
+            return_value=False,
+        ),
+        patch("src.common.local_credentials.dotenv_values") as parser,
+        patch("src.common.local_credentials.load_dotenv") as loader,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Local DEV credential file is missing",
+        ):
+            load_local_dev_credentials()
+
+        parser.assert_not_called()
+        loader.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("DBT_TARGET", "prod"),
+        ("SNOWFLAKE_DATABASE", "C360_TEST"),
+        ("SNOWFLAKE_ROLE", "C360_PROD_ROLE"),
+        ("DBT_TARGET", None),
+        ("SNOWFLAKE_DATABASE", None),
+        ("SNOWFLAKE_ROLE", None),
+    ],
+)
+def test_invalid_credential_file_configuration_rejected(monkeypatch, key, value):
+    monkeypatch.setenv("ALLOW_LOCAL_DEV_DOTENV", "true")
+    monkeypatch.setenv("DBT_TARGET", "dev")
+
+    values = {
+        "DBT_TARGET": "dev",
+        "SNOWFLAKE_DATABASE": "C360_DEV",
+        "SNOWFLAKE_ROLE": "C360_DEV_ROLE",
+    }
+
+    if value is None:
+        values.pop(key)
+    else:
+        values[key] = value
+
+    with (
+        patch(
+            "src.common.local_credentials.Path.is_file",
+            return_value=True,
+        ),
+        patch(
+            "src.common.local_credentials.dotenv_values",
+            return_value=values,
+        ),
+        patch("src.common.local_credentials.load_dotenv") as loader,
+    ):
+        with pytest.raises(
+            ValueError,
+            match=f"invalid DEV configuration: {key}",
+        ):
+            load_local_dev_credentials()
+
+        loader.assert_not_called()
 
 
 @pytest.mark.parametrize("target", ["test", "prod", "unknown", ""])
