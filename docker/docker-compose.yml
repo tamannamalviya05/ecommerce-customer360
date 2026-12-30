@@ -83,6 +83,9 @@ services:
     - ${SNOWFLAKE_ENV_FILE:-../.env.snowflake}
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      MASTER_DAG_SCHEDULE_ENABLED: "${MASTER_DAG_SCHEDULE_ENABLED:-false}"
+      MASTER_DAG_CRON: "${MASTER_DAG_CRON:-}"
+      MASTER_DAG_ALLOW_LIVE_EXECUTION: "${MASTER_DAG_ALLOW_LIVE_EXECUTION:-false}"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@airflow-postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
@@ -115,6 +118,9 @@ services:
     - ${SNOWFLAKE_ENV_FILE:-../.env.snowflake}
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      MASTER_DAG_SCHEDULE_ENABLED: "${MASTER_DAG_SCHEDULE_ENABLED:-false}"
+      MASTER_DAG_CRON: "${MASTER_DAG_CRON:-}"
+      MASTER_DAG_ALLOW_LIVE_EXECUTION: "${MASTER_DAG_ALLOW_LIVE_EXECUTION:-false}"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@airflow-postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
@@ -148,6 +154,9 @@ services:
     - ${SNOWFLAKE_ENV_FILE:-../.env.snowflake}
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      MASTER_DAG_SCHEDULE_ENABLED: "${MASTER_DAG_SCHEDULE_ENABLED:-false}"
+      MASTER_DAG_CRON: "${MASTER_DAG_CRON:-}"
+      MASTER_DAG_ALLOW_LIVE_EXECUTION: "${MASTER_DAG_ALLOW_LIVE_EXECUTION:-false}"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@airflow-postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
